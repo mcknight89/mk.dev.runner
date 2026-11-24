@@ -54,6 +54,8 @@ namespace mk.dev.runner.tests
         [InlineData(null, "/health", "http://localhost:5000/health")]
         [InlineData("https://localhost:{port}/", "health", "https://localhost:5000/health")]
         [InlineData("https://app.test", "/health", "https://app.test/health")]
+        [InlineData("http://localhost:{port}/swagger", "/health", "http://localhost:5000/health")]
+        [InlineData("http://localhost:{port}/swagger", null, "http://localhost:5000/swagger")]
         [InlineData("https://app.test", "http://localhost:{port}/ping", "http://localhost:5000/ping")]
         public void UrlCheckBuildsOnTheServiceAddress(string? address, string? path, string expected)
         {

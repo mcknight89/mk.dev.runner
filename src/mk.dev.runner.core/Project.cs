@@ -204,10 +204,15 @@ namespace mk.dev.runner.core
             var path = svc.HealthOrDefault.Path?.Trim() ?? "";
             if (path.StartsWith("http", StringComparison.OrdinalIgnoreCase))
                 return path.Replace("{port}", PortOf(svc)?.ToString() ?? "");
-            var address = UrlOf(svc);
+            return HealthUrl(UrlOf(svc), path);
+        }
+
+        public static string? HealthUrl(string? address, string path)
+        {
             if (address == null || path.Length == 0)
                 return address;
-            return address.TrimEnd('/') + (path.StartsWith('/') ? path : "/" + path);
+            var host = Uri.TryCreate(address, UriKind.Absolute, out var u) ? u.GetLeftPart(UriPartial.Authority) : address.TrimEnd('/');
+            return host + (path.StartsWith('/') ? path : "/" + path);
         }
 
         public void SetEnabled(ServiceConfig svc, bool enabled)

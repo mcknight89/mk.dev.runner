@@ -94,7 +94,7 @@ namespace mk.dev.runner.desktop.ViewModels
 
         public bool IsManaged => Runner?.IsManaged == true;
         public string ConfigPath => Runner?.Project.ConfigPath ?? Entry.ConfigFile;
-        public string ModeText => Runner == null ? "" : Runner.Project.Config.Globals.Mode switch
+        public string ModeText => Runner == null || !Runner.Services.Any(s => s.Config.IsDotnet) ? "" : Runner.Project.Config.Globals.Mode switch
         {
             DotnetMode.Managed => "dotnet: managed builds",
             DotnetMode.Run => "dotnet: run",
@@ -133,7 +133,8 @@ namespace mk.dev.runner.desktop.ViewModels
         private string _buildText = "";
         public string BuildText { get => _buildText; private set => Set(ref _buildText, value); }
 
-        public int RunningCount => Services.Count(s => s.State == ServiceState.Running);
+        public int RunningCount => Services.Count(s => s.State == ServiceState.Running && !s.S.NotResponding);
+        public int NotRespondingCount => Services.Count(s => s.State == ServiceState.Running && s.S.NotResponding);
         public bool HasProblem => Services.Any(s => s.State is ServiceState.Crashed or ServiceState.Failed);
 
         private void BuildServices()
@@ -202,8 +203,10 @@ namespace mk.dev.runner.desktop.ViewModels
 
             var total = Services.Count(s => s.Enabled);
             var running = RunningCount;
+            var deaf = NotRespondingCount;
+            var deafText = deaf > 0 ? $" · {deaf} not responding" : "";
             var busy = Services.Any(s => s.IsBusy) || Runner.IsBuilding;
-            IsActive = Runner.SessionActive && (running > 0 || busy || Services.Any(s => s.IsActive));
+            IsActive = Runner.SessionActive && (running + deaf > 0 || busy || Services.Any(s => s.IsActive));
             var mem = Runner.TotalWorkingSet;
             MemoryText = mem > 0 ? Format.Bytes(mem) : "";
 
@@ -214,18 +217,18 @@ namespace mk.dev.runner.desktop.ViewModels
             }
             else if (HasProblem)
             {
-                StatusText = $"{running}/{total} running · problem";
+                StatusText = $"{running}/{total} running{deafText} · problem";
                 StatusBrush = Palette.Brush(Palette.Bad);
             }
             else if (busy)
             {
-                StatusText = $"{running}/{total} running · starting";
+                StatusText = $"{running}/{total} running{deafText} · starting";
                 StatusBrush = Palette.Brush(Palette.Info);
             }
             else
             {
-                StatusText = $"{running}/{total} running";
-                StatusBrush = Palette.Brush(running > 0 ? Palette.Good : Palette.Off);
+                StatusText = $"{running}/{total} running{deafText}";
+                StatusBrush = Palette.Brush(deaf > 0 ? Palette.Warn : running > 0 ? Palette.Good : Palette.Off);
             }
 
             BuildText = Runner.IsManaged ? Runner.BuildState switch

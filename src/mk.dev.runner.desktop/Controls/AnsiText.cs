@@ -16,6 +16,7 @@ namespace mk.dev.runner.desktop.Controls
 
         private static readonly SolidColorBrush TimeBrush = Palette.Brush(0x52525b);
         private static readonly SolidColorBrush MatchBrush = Palette.Brush("#8a6d1a");
+        private static readonly SolidColorBrush LinkBrush = Palette.Brush("#60a5fa");
 
         public static LogLine GetLine(DependencyObject d)
         {
@@ -51,14 +52,49 @@ namespace mk.dev.runner.desktop.Controls
                 tb.Inlines.Add(new Run(line.Time.ToString("HH:mm:ss ")) { Foreground = TimeBrush });
 
             var segments = Ansi.Parse(line.Text);
-            var matches = Matches(string.Concat(segments.Select(s => s.Text)), term);
+            var plain = string.Concat(segments.Select(s => s.Text));
+            var matches = Matches(plain, term);
+            var links = LogLinks.Find(plain);
+            Hyperlink? open = null;
             var at = 0;
             foreach (var seg in segments)
             {
-                foreach (var (text, matched) in Split(seg.Text, at, matches))
-                    tb.Inlines.Add(MakeRun(text, seg, matched));
+                foreach (var (text, start, matched) in Split(seg.Text, at, matches, links))
+                {
+                    var run = MakeRun(text, seg, matched);
+                    var link = links.FirstOrDefault(l => start >= l.Start && start < l.End);
+                    if (link == null)
+                    {
+                        open = null;
+                        tb.Inlines.Add(run);
+                        continue;
+                    }
+                    if (open?.Tag as LogLink != link)
+                    {
+                        open = MakeLink(link);
+                        tb.Inlines.Add(open);
+                    }
+                    open.Inlines.Add(run);
+                }
                 at += seg.Text.Length;
             }
+        }
+
+        private static Hyperlink MakeLink(LogLink link)
+        {
+            var h = new Hyperlink
+            {
+                Tag = link,
+                Foreground = LinkBrush,
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = $"Open {link.Url}",
+            };
+            h.Click += (_, e) =>
+            {
+                Shell.Open(link.Url);
+                e.Handled = true;
+            };
+            return h;
         }
 
         private static Run MakeRun(string text, Ansi.Segment seg, bool matched)
@@ -91,22 +127,21 @@ namespace mk.dev.runner.desktop.Controls
             return found;
         }
 
-        private static IEnumerable<(string text, bool matched)> Split(string text, int offset, List<(int start, int end)> matches)
+        private static IEnumerable<(string text, int start, bool matched)> Split(string text, int offset, List<(int start, int end)> matches, List<LogLink> links)
         {
-            var pos = 0;
-            foreach (var (start, end) in matches)
+            var cuts = new SortedSet<int> { 0, text.Length };
+            foreach (var (start, end) in matches.Concat(links.Select(l => (l.Start, l.End))))
             {
-                var from = Math.Max(start - offset, pos);
-                var to = Math.Min(end - offset, text.Length);
-                if (to <= pos || from >= text.Length)
-                    continue;
-                if (from > pos)
-                    yield return (text[pos..from], false);
-                yield return (text[from..to], true);
-                pos = to;
+                cuts.Add(Math.Clamp(start - offset, 0, text.Length));
+                cuts.Add(Math.Clamp(end - offset, 0, text.Length));
             }
-            if (pos < text.Length)
-                yield return (text[pos..], false);
+            var points = cuts.ToList();
+            for (var i = 0; i < points.Count - 1; i++)
+            {
+                var from = points[i] + offset;
+                var matched = matches.Any(m => from >= m.start && from < m.end);
+                yield return (text[points[i]..points[i + 1]], from, matched);
+            }
         }
     }
 }

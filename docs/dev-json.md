@@ -106,7 +106,7 @@ If a service has a port, Dev Runner passes it to the app:
 
 Before starting, it checks the port is free. If something else holds it, the card says what, and the service isn't started. Dev Runner never stops a program it didn't start.
 
-Each person can use a different port on their machine (in **Edit**); that's saved locally, not in this file.
+**Edit** saves the port here, as `defaultPort`. A `port` for the service in the project's `local.json` replaces it on that one machine.
 
 ### Health checks
 
@@ -120,7 +120,7 @@ A service shows **Starting** until its health check passes, then **Running**. Po
 | `{ "type": "log", "pattern": "jobs ready" }` | a log line matches the pattern (regex, any case) | no |
 | `{ "type": "none" }` | straight away | no |
 
-- `path` can be a path on the service's port (`/health`) or a full address (`http://localhost:{port}/ready`).
+- `path` goes on the host and port of the service's address (its `url`, or `http://localhost:<port>`): with `"url": "https://localhost:{port}/swagger"`, `/health` checks `https://localhost:<port>/health`. Leave `path` out to check the address itself. A full address (`http://localhost:{port}/ready`) is used as it is.
 - `"everySec": 30` changes how often port and address checks run (default 10).
 - If nothing passes within `startTimeoutSec` (90 s), the card shows **Not responding**, with what it was waiting for. The service keeps running.
 - With the automatic check, a service with no port and no usual startup line counts as running as soon as it starts.

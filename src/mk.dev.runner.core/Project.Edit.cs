@@ -36,7 +36,6 @@ namespace mk.dev.runner.core
     {
         public static readonly string[] ServiceTypes = [.. Enum.GetNames<ServiceType>().Select(n => n.ToLowerInvariant()).OrderBy(n => n == "command")];
         public static readonly string[] DotnetModes = [.. Enum.GetNames<DotnetMode>().Select(n => n.ToLowerInvariant())];
-        public static readonly string[] HealthChecks = [.. Enum.GetNames<HealthCheck>().Select(n => n.ToLowerInvariant())];
         public static readonly string[] Colors = ["cyan", "green", "magenta", "yellow", "blue", "red", "white", "orange", "teal", "purple", "pink", "lime"];
 
         public ProjectDefinition ReadDefinition()

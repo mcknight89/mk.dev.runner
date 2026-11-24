@@ -119,7 +119,7 @@ namespace mk.dev.runner.desktop.Views
         public Visibility HealthValueVisible => D.Health is "http" or "log" ? Visibility.Visible : Visibility.Collapsed;
         public string HealthValueLabel => D.Health == "http" ? "Path" : "Log line to wait for (regex)";
         public string HealthValueHint => D.Health == "http"
-            ? $"Added to the address, e.g. /health. Checks {CheckedUrl ?? "nothing until there's a port or address"}."
+            ? $"e.g. /health, on the address's host and port. Empty = the address itself. Checks {CheckedUrl ?? "nothing until there's a port or address"}."
             : "Empty = the usual startup line for its type.";
         public string HealthHint => D.Health switch
         {
@@ -148,9 +148,7 @@ namespace mk.dev.runner.desktop.Views
                 var path = D.HealthValue?.Trim() ?? "";
                 if (path.StartsWith("http", StringComparison.OrdinalIgnoreCase))
                     return path.Replace("{port}", D.Port?.ToString() ?? "");
-                if (Address == null || path.Length == 0)
-                    return Address;
-                return Address.TrimEnd('/') + (path.StartsWith('/') ? path : "/" + path);
+                return Project.HealthUrl(Address, path);
             }
         }
         public string PortHint => D.Type == "dotnet"
@@ -190,6 +188,15 @@ namespace mk.dev.runner.desktop.Views
 
     public partial class ProjectEditorWindow : Window
     {
+        private static readonly Choice[] HealthChoices =
+        [
+            new("auto", "Automatic"),
+            new("port", "Port answers"),
+            new("http", "URL answers"),
+            new("log", "Log line appears"),
+            new("none", "None"),
+        ];
+
         private readonly UnsavedChanges _unsaved;
         private readonly ProjectViewModel _vm;
         private readonly Project _project;
@@ -220,7 +227,7 @@ namespace mk.dev.runner.desktop.Views
             AutoRebuild.IsChecked = _def.AutoRebuild;
             TypeBox.ItemsSource = Project.ServiceTypes;
             ColorBox.ItemsSource = Project.Colors;
-            HealthBox.ItemsSource = Project.HealthChecks;
+            HealthBox.ItemsSource = HealthChoices;
 
             foreach (var s in _def.Services)
                 _rows.Add(Hook(new ServiceRow(s)));
