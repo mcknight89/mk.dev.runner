@@ -1,5 +1,6 @@
 using System.Text.Json;
 using mk.dev.runner.core.Config;
+using mk.helpers;
 
 namespace mk.dev.runner.core
 {
@@ -37,7 +38,7 @@ namespace mk.dev.runner.core
             string text;
             try
             {
-                text = ReadWithRetry();
+                text = FileHelper.ReadAllTextWithRetry(FilePath);
             }
             catch (Exception e) { return new() { LoadProblem = $"Couldn't read {FilePath}: {e.Message}", _unreadable = true }; }
             try
@@ -67,23 +68,11 @@ namespace mk.dev.runner.core
             }
         }
 
-        private static string ReadWithRetry()
-        {
-            for (var i = 0; ; i++)
-            {
-                try
-                {
-                    return File.ReadAllText(FilePath);
-                }
-                catch (IOException) when (i < 4) { Thread.Sleep(200); }
-            }
-        }
-
         public void Save()
         {
             if (_unreadable)
                 throw new InvalidOperationException("settings.json couldn't be read when Dev Runner started, so it wasn't overwritten. Restart Dev Runner to load it.");
-            Json.WriteText(FilePath, JsonSerializer.Serialize(this, Json.Options));
+            FileHelper.WriteAllTextAtomic(FilePath, JsonSerializer.Serialize(this, Json.Options));
         }
 
         public List<LoadedProject> LoadProjects()

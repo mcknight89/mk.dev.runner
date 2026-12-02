@@ -14,8 +14,13 @@ namespace mk.dev.runner.desktop.Controls
         public static readonly DependencyProperty HighlightProperty = DependencyProperty.RegisterAttached(
             "Highlight", typeof(string), typeof(AnsiText), new PropertyMetadata(null, OnChanged));
 
+        public static readonly DependencyProperty SelectionProperty = DependencyProperty.RegisterAttached(
+            "Selection", typeof(LogSelection), typeof(AnsiText),
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.Inherits, OnChanged));
+
         private static readonly SolidColorBrush TimeBrush = Palette.Brush(0x52525b);
         private static readonly SolidColorBrush MatchBrush = Palette.Brush("#8a6d1a");
+        private static readonly SolidColorBrush SelectedBrush = Palette.Brush("#264f78");
         private static readonly SolidColorBrush LinkBrush = Palette.Brush("#60a5fa");
 
         public static LogLine GetLine(DependencyObject d)
@@ -38,31 +43,74 @@ namespace mk.dev.runner.desktop.Controls
             d.SetValue(HighlightProperty, v);
         }
 
+        public static LogSelection? GetSelection(DependencyObject d)
+        {
+            return (LogSelection?)d.GetValue(SelectionProperty);
+        }
+
+        public static void SetSelection(DependencyObject d, LogSelection? v)
+        {
+            d.SetValue(SelectionProperty, v);
+        }
+
+        public static bool IsLineText(DependencyObject d)
+        {
+            return d is TextBlock && DependencyPropertyHelper.GetValueSource(d, LineProperty).BaseValueSource != BaseValueSource.Default;
+        }
+
+        // What the line shows, as plain text: the time, then the text without colour codes.
+        public static string Display(LogLine line)
+        {
+            return line.Text == null ? "" : Prefix(line) + string.Concat(Ansi.Parse(line.Text).Select(s => s.Text));
+        }
+
+        private static string Prefix(LogLine line)
+        {
+            return line.Time != default ? line.Time.ToString("HH:mm:ss ") : "";
+        }
+
         private static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
-            if (d is not TextBlock tb)
+            if (!IsLineText(d))
                 return;
+            var tb = (TextBlock)d;
             var line = GetLine(tb);
-            var term = GetHighlight(tb);
             tb.Inlines.Clear();
             if (line.Text == null)
                 return;
 
-            if (line.Time != default)
-                tb.Inlines.Add(new Run(line.Time.ToString("HH:mm:ss ")) { Foreground = TimeBrush });
+            var prefix = Prefix(line);
+            var segments = new List<Ansi.Segment>();
+            if (prefix.Length > 0)
+                segments.Add(new Ansi.Segment(prefix, null, null, false, true));
+            segments.AddRange(Ansi.Parse(line.Text));
+            var shift = prefix.Length;
+            var plain = string.Concat(segments.Skip(shift > 0 ? 1 : 0).Select(s => s.Text));
 
-            var segments = Ansi.Parse(line.Text);
-            var plain = string.Concat(segments.Select(s => s.Text));
-            var matches = Matches(plain, term);
-            var links = LogLinks.Find(plain);
+            var matches = Matches(plain, GetHighlight(tb)).Select(m => (start: m.start + shift, end: m.end + shift)).ToList();
+            var links = LogLinks.Find(plain).Select(l => (start: l.Start + shift, end: l.End + shift, link: l)).ToList();
+            var selected = GetSelection(tb)?.On(line.Seq, shift + plain.Length);
+
+            var cuts = new SortedSet<int>();
+            foreach (var (start, end) in matches)
+                cuts.UnionWith([start, end]);
+            foreach (var (start, end, _) in links)
+                cuts.UnionWith([start, end]);
+            if (selected is { } s)
+                cuts.UnionWith([s.start, s.end]);
+
             Hyperlink? open = null;
             var at = 0;
             foreach (var seg in segments)
             {
-                foreach (var (text, start, matched) in Split(seg.Text, at, matches, links))
+                var points = cuts.Where(c => c > at && c < at + seg.Text.Length).Prepend(at).Append(at + seg.Text.Length).ToList();
+                for (var i = 0; i < points.Count - 1; i++)
                 {
-                    var run = MakeRun(text, seg, matched);
-                    var link = links.FirstOrDefault(l => start >= l.Start && start < l.End);
+                    var from = points[i];
+                    var run = MakeRun(seg.Text[(from - at)..(points[i + 1] - at)], seg,
+                        matched: matches.Any(m => from >= m.start && from < m.end),
+                        isSelected: selected is { } sel && from >= sel.start && from < sel.end);
+                    var link = links.FirstOrDefault(l => from >= l.start && from < l.end).link;
                     if (link == null)
                     {
                         open = null;
@@ -80,24 +128,19 @@ namespace mk.dev.runner.desktop.Controls
             }
         }
 
+        // The click is handled by LogListBox, which owns the mouse so text can be dragged over.
         private static Hyperlink MakeLink(LogLink link)
         {
-            var h = new Hyperlink
+            return new Hyperlink
             {
                 Tag = link,
                 Foreground = LinkBrush,
                 Cursor = System.Windows.Input.Cursors.Hand,
                 ToolTip = $"Open {link.Url}",
             };
-            h.Click += (_, e) =>
-            {
-                Shell.Open(link.Url);
-                e.Handled = true;
-            };
-            return h;
         }
 
-        private static Run MakeRun(string text, Ansi.Segment seg, bool matched)
+        private static Run MakeRun(string text, Ansi.Segment seg, bool matched, bool isSelected)
         {
             var run = new Run(text);
             if (seg.Fg is { } fg)
@@ -110,6 +153,8 @@ namespace mk.dev.runner.desktop.Controls
                 run.Foreground = TimeBrush;
             if (matched)
                 run.Background = MatchBrush;
+            if (isSelected)
+                run.Background = SelectedBrush;
             return run;
         }
 
@@ -125,23 +170,6 @@ namespace mk.dev.runner.desktop.Controls
                 i += term.Length;
             }
             return found;
-        }
-
-        private static IEnumerable<(string text, int start, bool matched)> Split(string text, int offset, List<(int start, int end)> matches, List<LogLink> links)
-        {
-            var cuts = new SortedSet<int> { 0, text.Length };
-            foreach (var (start, end) in matches.Concat(links.Select(l => (l.Start, l.End))))
-            {
-                cuts.Add(Math.Clamp(start - offset, 0, text.Length));
-                cuts.Add(Math.Clamp(end - offset, 0, text.Length));
-            }
-            var points = cuts.ToList();
-            for (var i = 0; i < points.Count - 1; i++)
-            {
-                var from = points[i] + offset;
-                var matched = matches.Any(m => from >= m.start && from < m.end);
-                yield return (text[points[i]..points[i + 1]], from, matched);
-            }
         }
     }
 }

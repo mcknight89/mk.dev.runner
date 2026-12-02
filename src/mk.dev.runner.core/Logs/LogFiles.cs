@@ -1,4 +1,5 @@
 using System.Globalization;
+using mk.helpers;
 
 namespace mk.dev.runner.core.Logs
 {
@@ -6,7 +7,7 @@ namespace mk.dev.runner.core.Logs
     {
         public static string Format(LogLine line)
         {
-            return line.Time.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) + " " + Ansi.Strip(line.Text);
+            return line.Time.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) + " " + line.Text.StripAnsi();
         }
     }
 }

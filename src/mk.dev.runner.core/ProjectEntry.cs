@@ -10,6 +10,11 @@ namespace mk.dev.runner.core
 
         public bool AutoStart { get; set; }
 
+        public bool Compact { get; set; }
+
+        // Service keys whose log tabs are open, in tab order. Null until a tab is opened or closed.
+        public List<string>? OpenLogs { get; set; }
+
         [System.Text.Json.Serialization.JsonIgnore]
         public string ConfigFile => Folder != null ? Path.Combine(Folder, string.IsNullOrWhiteSpace(Config) ? Project.FolderConfigName : Config!) : Config ?? "";
 

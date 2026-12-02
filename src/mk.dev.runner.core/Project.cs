@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using mk.dev.runner.core.Config;
+using mk.helpers;
 
 namespace mk.dev.runner.core
 {
@@ -25,11 +26,11 @@ namespace mk.dev.runner.core
 
         public bool IsLegacy { get; }
 
-        public string LogsDir => Path.Combine(AppPaths.LogsRoot, $"{AppPaths.Safe(Slug)}-{AppPaths.Key(ConfigPath)}");
+        public string LogsDir => Path.Combine(AppPaths.LogsRoot, $"{AppPaths.Safe(Slug)}-{PathHelper.ShortHash(ConfigPath)}");
 
         private string Slug => IsLegacy ? NameFromFile(ConfigPath) : Path.GetFileName(ConfigDir);
 
-        public string LockKey => AppPaths.Key(ConfigPath);
+        public string LockKey => PathHelper.ShortHash(ConfigPath);
 
         private string? _displayName;
 
@@ -135,7 +136,7 @@ namespace mk.dev.runner.core
 
                 var merged = (JsonObject)_cfg.DeepClone();
                 if (_local["globals"] is JsonObject lg)
-                    merged["globals"] = merged["globals"] is JsonObject cg ? Json.DeepMerge(cg, lg) : lg.DeepClone();
+                    merged["globals"] = merged["globals"] is JsonObject cg ? cg.DeepMerge(lg) : lg.DeepClone();
 
                 Config = merged.Deserialize<ProjectConfig>(Json.Options) ?? new ProjectConfig();
                 Config.Globals ??= new GlobalsConfig();
@@ -179,7 +180,7 @@ namespace mk.dev.runner.core
         {
             lock (_gate)
             {
-                return Json.Bool(LocalService(svc.Key)?["enabled"]) ?? svc.Enabled ?? true;
+                return LocalService(svc.Key)?["enabled"].ReadBool() ?? svc.Enabled ?? true;
             }
         }
 
@@ -187,7 +188,7 @@ namespace mk.dev.runner.core
         {
             lock (_gate)
             {
-                return Json.Int(LocalService(svc.Key)?["port"]) ?? svc.DefaultPort;
+                return LocalService(svc.Key)?["port"].ReadInt() ?? svc.DefaultPort;
             }
         }
 
@@ -219,7 +220,7 @@ namespace mk.dev.runner.core
         {
             lock (_gate)
             {
-                var o = Json.Obj(Json.Obj(_local, "services"), svc.Key);
+                var o = _local.GetOrCreateObject("services").GetOrCreateObject(svc.Key);
                 if (enabled == (svc.Enabled ?? true))
                     o.Remove("enabled");
                 else
@@ -235,12 +236,12 @@ namespace mk.dev.runner.core
                 if (scope == EnvScope.Shared)
                 {
                     if (serviceKey == null)
-                        return Json.ToStringMap(_cfg["env"]);
-                    return Json.ToStringMap(ConfigServiceNode(serviceKey)?["env"]);
+                        return _cfg["env"].ToStringDictionary();
+                    return (ConfigServiceNode(serviceKey)?["env"]).ToStringDictionary();
                 }
                 if (serviceKey == null)
-                    return Json.ToStringMap(_local["env"]);
-                return Json.ToStringMap(LocalService(serviceKey)?["env"]);
+                    return _local["env"].ToStringDictionary();
+                return (LocalService(serviceKey)?["env"]).ToStringDictionary();
             }
         }
 
@@ -248,7 +249,7 @@ namespace mk.dev.runner.core
         {
             lock (_gate)
             {
-                var map = Json.FromStringMap(values);
+                var map = values.ToJsonObject();
                 if (scope == EnvScope.Shared)
                 {
                     var target = serviceKey == null ? _cfg : ConfigServiceNode(serviceKey)
@@ -261,7 +262,7 @@ namespace mk.dev.runner.core
                     Reload();
                     return;
                 }
-                var t = serviceKey == null ? _local : Json.Obj(Json.Obj(_local, "services"), serviceKey);
+                var t = serviceKey == null ? _local : _local.GetOrCreateObject("services").GetOrCreateObject(serviceKey);
                 if (map.Count == 0)
                     t.Remove("env");
                 else
@@ -293,7 +294,7 @@ namespace mk.dev.runner.core
         {
             lock (_gate)
             {
-                return (_local["envOrder"] as JsonArray)?.Select(Json.String).OfType<string>().ToList() ?? [];
+                return (_local["envOrder"] as JsonArray)?.Select(x => x.ReadString()).OfType<string>().ToList() ?? [];
             }
         }
 

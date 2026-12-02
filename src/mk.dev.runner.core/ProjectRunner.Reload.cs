@@ -1,6 +1,7 @@
 using System.Text.Json;
 using mk.dev.runner.core.Config;
 using mk.dev.runner.core.Runtime;
+using mk.helpers;
 
 namespace mk.dev.runner.core
 {
@@ -44,17 +45,13 @@ namespace mk.dev.runner.core
                 s.Metrics = ServiceMetrics.Empty;
                 s.State = ServiceState.Stopped;
                 if (!kept)
-                    s.Logs.CloseFile();
+                    CloseRun(s);
             }
 
             var known = _services.Select(s => s.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
             LoadServices();
-            var stamp = DateTime.Now.ToString("g");
             foreach (var s in _services.Where(s => !known.Contains(s.Key)))
-            {
-                s.Logs.OpenFile(LogFileOf(s), $"{s.Name} ({Project.Name}): session {stamp}");
                 s.Stopped = true;
-            }
             if (IsManaged)
                 EnsureDepGraph(force: true);
 
@@ -90,7 +87,7 @@ namespace mk.dev.runner.core
         {
             foreach (var s in _services)
             {
-                if (!s.HasProcess || s.StartedEnv == null || SameMap(UserEnv(s), s.StartedEnv))
+                if (!s.HasProcess || s.StartedEnv == null || UserEnv(s).SameAs(s.StartedEnv))
                     continue;
                 s.Logs.Add("\x1b[33m[runner] environment changed — restarting…\x1b[0m");
                 RestartCore(s);

@@ -9,7 +9,8 @@ namespace mk.dev.runner.desktop.Controls
 
         public object Convert(object value, Type t, object p, CultureInfo c)
         {
-            return value is double width ? Math.Max(1, (int)(width / MinCardWidth)) : 1;
+            var min = p is string s && double.TryParse(s, CultureInfo.InvariantCulture, out var given) ? given : MinCardWidth;
+            return value is double width ? Math.Max(1, (int)(width / min)) : 1;
         }
 
         public object ConvertBack(object value, Type t, object p, CultureInfo c)

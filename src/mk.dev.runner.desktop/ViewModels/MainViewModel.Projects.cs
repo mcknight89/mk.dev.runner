@@ -59,7 +59,11 @@ namespace mk.dev.runner.desktop.ViewModels
             }
             foreach (var e in fresh.Projects)
                 if (Settings.Projects.FirstOrDefault(o => Key(o) == Key(e)) is { } mine)
+                {
                     mine.AutoStart = e.AutoStart;
+                    mine.Compact = e.Compact;
+                    mine.OpenLogs = e.OpenLogs;
+                }
 
             Settings.StartWithWindows = fresh.StartWithWindows;
             Settings.StartMinimized = fresh.StartMinimized;

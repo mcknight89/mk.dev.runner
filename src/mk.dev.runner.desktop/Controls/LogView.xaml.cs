@@ -7,6 +7,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using mk.dev.runner.core.Logs;
 using mk.dev.runner.desktop.ViewModels;
+using mk.helpers;
 
 namespace mk.dev.runner.desktop.Controls
 {
@@ -133,7 +134,7 @@ namespace mk.dev.runner.desktop.Controls
         {
             if (item is not LogLine line)
                 return false;
-            var plain = Ansi.Strip(line.Text);
+            var plain = line.Text.StripAnsi();
             return ErrorLine.IsMatch(plain) && !NoErrors.IsMatch(plain);
         }
 
@@ -183,7 +184,7 @@ namespace mk.dev.runner.desktop.Controls
             if (_view == null || SearchText.Length == 0)
                 return;
             foreach (var item in _view)
-                if (item is LogLine line && Ansi.Strip(line.Text).Contains(SearchText, StringComparison.OrdinalIgnoreCase))
+                if (item is LogLine line && line.Text.StripAnsi().Contains(SearchText, StringComparison.OrdinalIgnoreCase))
                     _matches.Add(line);
             if (_current >= _matches.Count)
                 _current = _matches.Count - 1;

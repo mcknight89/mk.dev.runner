@@ -26,6 +26,7 @@ namespace mk.dev.runner.core.Config
         public int MaxRetries { get; set; } = 5;
         public double RetryDelaySec { get; set; } = 2;
         public int LogBufferLines { get; set; } = 2000;
+        public int KeepRuns { get; set; } = 10;
 
         public int StartTimeoutSec { get; set; } = 90;
         public bool AutoRebuild { get; set; } = true;

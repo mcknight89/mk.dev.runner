@@ -8,7 +8,11 @@ Most projects need a few things running at once: a website, the server behind it
 
 - Start and stop everything with one button
 - See each part's memory, status and logs
-- Search the logs, or show only the errors
+- Search the logs, or show only the errors, and click any address in them
+- Drag across the logs to copy just the bit you need
+- Click a part to pin its log as a tab; close tabs you're done with
+- Switch a big project to compact view to see every part's state at a glance
+- Open the logs of earlier runs, including the ones that crashed
 - Crashed parts can restart by themselves
 - Closing Dev Runner closes everything it started
 

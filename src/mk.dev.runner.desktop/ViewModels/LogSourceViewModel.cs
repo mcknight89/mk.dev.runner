@@ -16,7 +16,13 @@ namespace mk.dev.runner.desktop.ViewModels
         }
 
         public string Name { get; }
+        public string Key { get; init; } = "";
+        public bool CanClose { get; init; } = true;
         public string? ColorHex { get; }
+        public Func<IReadOnlyList<RunLog>>? Runs { get; init; }
+        public Func<string?>? CurrentRun { get; init; }
+        public Func<bool>? CurrentCrashed { get; init; }
+        public bool HasRuns => Runs != null;
         public LogLines Lines { get; } = [];
 
         public void Pull()

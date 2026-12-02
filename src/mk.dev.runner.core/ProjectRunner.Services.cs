@@ -5,6 +5,7 @@ using mk.dev.runner.core.Config;
 using mk.dev.runner.core.Logs;
 using mk.dev.runner.core.Native;
 using mk.dev.runner.core.Runtime;
+using mk.helpers;
 
 namespace mk.dev.runner.core
 {
@@ -14,6 +15,7 @@ namespace mk.dev.runner.core
         {
             if (!IsEnabled(s))
                 return;
+            BeginRun(s);
             s.Stopped = false;
             s.CancelTimers();
             s.State = ServiceState.Starting;
@@ -108,7 +110,7 @@ namespace mk.dev.runner.core
             if (line == null)
                 return;
             s.Logs.Add(line);
-            var plain = Ansi.Strip(line);
+            var plain = line.StripAnsi();
             if (s.Fail != null && s.Fail.IsMatch(plain))
             {
                 var crashed = plain.Contains("exited with error code", StringComparison.OrdinalIgnoreCase);
@@ -118,6 +120,8 @@ namespace mk.dev.runner.core
                     if (s.Proc != sp || s.State == state)
                         return;
                     s.State = state;
+                    if (crashed)
+                        s.RunCrashed = true;
                     var message = crashed ? "crashed — waiting for a file change" : "build failed — waiting for a file change";
                     s.LastProblem = message;
                     Notice?.Invoke(new RunnerNotice(Project.Name, s.Name, s.LastProblem));
@@ -193,6 +197,8 @@ namespace mk.dev.runner.core
             }
             if (!current)
                 return;
+            if (code != 0)
+                s.RunCrashed = true;
 
             var g = Project.Config.Globals;
             if (g.AutoRetry)
@@ -304,11 +310,6 @@ namespace mk.dev.runner.core
             if (fresh != null)
                 s.Config = fresh;
             return Project.EffectiveEnv(s.Config);
-        }
-
-        private static bool SameMap(Dictionary<string, string> a, Dictionary<string, string> b)
-        {
-            return a.Count == b.Count && a.All(kv => b.TryGetValue(kv.Key, out var v) && v == kv.Value);
         }
 
         private string CommandLine(ServiceRunner s, int? port)

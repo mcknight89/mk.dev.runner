@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using mk.dev.runner.core.Config;
+using mk.helpers;
 
 namespace mk.dev.runner.core
 {
@@ -46,31 +47,31 @@ namespace mk.dev.runner.core
                 var g = raw["globals"] as JsonObject ?? new JsonObject();
                 var def = new ProjectDefinition
                 {
-                    DotnetMode = (Json.String(g["dotnetMode"]) ?? "watch").Trim().ToLowerInvariant(),
-                    Solution = Json.String(g["solution"]),
-                    AutoRetry = Json.Bool(g["autoRetry"]) ?? false,
-                    MaxRetries = Json.Int(g["maxRetries"]) ?? 5,
-                    AutoRebuild = Json.Bool(g["autoRebuild"]) ?? true,
+                    DotnetMode = (g["dotnetMode"].ReadString() ?? "watch").Trim().ToLowerInvariant(),
+                    Solution = g["solution"].ReadString(),
+                    AutoRetry = g["autoRetry"].ReadBool() ?? false,
+                    MaxRetries = g["maxRetries"].ReadInt() ?? 5,
+                    AutoRebuild = g["autoRebuild"].ReadBool() ?? true,
                 };
                 foreach (var s in (raw["services"] as JsonArray)?.OfType<JsonObject>() ?? [])
                 {
-                    var key = Json.String(s["key"]) ?? "";
+                    var key = s["key"].ReadString() ?? "";
                     def.Services.Add(new ServiceDefinition
                     {
                         OriginalKey = key,
                         Key = key,
-                        Name = Json.String(s["name"]) ?? key,
-                        Dir = Json.String(s["dir"]) ?? ".",
-                        Type = (Json.String(s["type"]) ?? "command").ToLowerInvariant(),
-                        Color = Json.String(s["color"]),
-                        Port = Json.Int(s["defaultPort"]),
-                        Enabled = Json.Bool(s["enabled"]) ?? true,
-                        Health = (Json.String(s["health"]?["type"]) ?? (Json.String(s["readyPattern"]) != null ? "log" : "auto")).ToLowerInvariant(),
-                        HealthValue = Json.String(s["health"]?["path"]) ?? Json.String(s["health"]?["pattern"]) ?? Json.String(s["readyPattern"]),
-                        Cmd = Json.String(s["cmd"]),
-                        Args = (s["args"] as JsonArray) is { } a ? CommandArgs.Join(a.Select(Json.String).OfType<string>()) : null,
-                        Script = Json.String(s["script"]),
-                        Url = Json.String(s["url"]),
+                        Name = s["name"].ReadString() ?? key,
+                        Dir = s["dir"].ReadString() ?? ".",
+                        Type = (s["type"].ReadString() ?? "command").ToLowerInvariant(),
+                        Color = s["color"].ReadString(),
+                        Port = s["defaultPort"].ReadInt(),
+                        Enabled = s["enabled"].ReadBool() ?? true,
+                        Health = (s["health"]?["type"].ReadString() ?? (s["readyPattern"].ReadString() != null ? "log" : "auto")).ToLowerInvariant(),
+                        HealthValue = s["health"]?["path"].ReadString() ?? s["health"]?["pattern"].ReadString() ?? s["readyPattern"].ReadString(),
+                        Cmd = s["cmd"].ReadString(),
+                        Args = (s["args"] as JsonArray) is { } a ? CommandArgs.Join(a.Select(x => x.ReadString()).OfType<string>()) : null,
+                        Script = s["script"].ReadString(),
+                        Url = s["url"].ReadString(),
                     });
                 }
                 return def;
@@ -109,7 +110,7 @@ namespace mk.dev.runner.core
                     throw new InvalidOperationException(string.Join("\n", problems));
 
                 var raw = Json.ReadObject(ConfigPath, missingIsEmpty: false);
-                var g = Json.Obj(raw, "globals");
+                var g = raw.GetOrCreateObject("globals");
                 g["dotnetMode"] = def.DotnetMode;
                 Set(g, "solution", def.Solution);
                 g["autoRetry"] = def.AutoRetry;
@@ -123,7 +124,7 @@ namespace mk.dev.runner.core
                 foreach (var s in def.Services)
                 {
                     var node = s.OriginalKey == null ? null
-                        : old.FirstOrDefault(o => string.Equals(Json.String(o["key"]), s.OriginalKey, StringComparison.OrdinalIgnoreCase));
+                        : old.FirstOrDefault(o => string.Equals(o["key"].ReadString(), s.OriginalKey, StringComparison.OrdinalIgnoreCase));
                     var o = node != null ? (JsonObject)node.DeepClone() : new JsonObject();
                     o["key"] = s.Key.Trim();
                     o["name"] = string.IsNullOrWhiteSpace(s.Name) ? s.Key.Trim() : s.Name.Trim();

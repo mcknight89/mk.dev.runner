@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using mk.dev.runner.core.Logs;
 using mk.dev.runner.core.Native;
 using mk.dev.runner.core.Runtime;
+using mk.helpers;
 
 namespace mk.dev.runner.core
 {
@@ -88,7 +89,7 @@ namespace mk.dev.runner.core
                     return;
                 if (BuildError.IsMatch(line))
                     lock (_buildErrors)
-                        _buildErrors.Add(Ansi.Strip(line).Trim());
+                        _buildErrors.Add(line.StripAnsi().Trim());
                 BuildLog.Add(line);
             }
             p.OutputDataReceived += (_, e) => OnData(e.Data);

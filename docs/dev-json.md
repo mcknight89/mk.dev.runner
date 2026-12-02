@@ -141,6 +141,7 @@ Settings for the whole project, under `"globals"`.
 | `startTimeoutSec` | How long a health check has to pass after starting. | `90` |
 | `restartOnChange` | Files that restart the dotnet services when they change, relative to the root. | `[".env"]` |
 | `logBufferLines` | How many log lines each service keeps on screen. | `2000` |
+| `keepRuns` | How many earlier runs' logs to keep per service (**Earlier runs** by the log tabs). Crashed runs are kept as well; anything older than 7 days is removed. Logs live in `%LocalAppData%\mk.dev.runner\logs`, never in the project. | `10` |
 
 ### dotnet modes
 

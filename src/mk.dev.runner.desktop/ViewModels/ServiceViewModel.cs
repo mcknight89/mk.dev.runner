@@ -17,7 +17,13 @@ namespace mk.dev.runner.desktop.ViewModels
             S = service;
             ColorHex = Palette.ServiceHex(service.Config.Color);
             ColorBrush = Palette.Brush(ColorHex);
-            Log = new LogSourceViewModel(service.Name, () => service.Logs, ColorHex);
+            Log = new LogSourceViewModel(service.Name, () => service.Logs, ColorHex)
+            {
+                Key = service.Key,
+                Runs = () => runner.RunsOf(service),
+                CurrentRun = () => service.Logs.Path,
+                CurrentCrashed = () => service.RunCrashed,
+            };
 
             StartStop = new Command(() =>
             {

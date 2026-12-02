@@ -44,15 +44,16 @@ namespace mk.dev.runner.core
         internal ServiceProcess? Proc { get; set; }
         internal bool Stopped { get; set; }
         internal int Fails { get; set; }
-        internal Timer? RetryTimer { get; set; }
-        internal Timer? ReadyTimer { get; set; }
-        internal Timer? HealthTimer { get; set; }
+        internal IDisposable? RetryTimer { get; set; }
+        internal IDisposable? ReadyTimer { get; set; }
+        internal IDisposable? HealthTimer { get; set; }
         internal Dictionary<string, string>? StartedEnv { get; set; }
         internal Regex? Ready { get; set; }
         internal Regex? Fail { get; set; }
         internal HealthConfig Health { get; set; } = new();
         internal HealthCheck HealthKind { get; set; }
         internal string? HealthUrl { get; set; }
+        public bool RunCrashed { get; internal set; }
         internal int HealthFails { get; set; }
         internal bool PortAnswered { get; set; }
 

@@ -8,11 +8,6 @@ namespace mk.dev.runner.core.Logs
         [GeneratedRegex(@"\x1b\[[0-9;]*m")]
         private static partial Regex Sgr();
 
-        public static string Strip(string s)
-        {
-            return s.IndexOf('\x1b') < 0 ? s : Sgr().Replace(s, "");
-        }
-
         public static string Sanitize(string s)
         {
             var clean = true;

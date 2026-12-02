@@ -17,11 +17,11 @@
                     <TextBlock x:Name="AppTitle" Text="Dev Runner" FontSize="17" FontWeight="SemiBold"/>
                     <TextBlock Text="Projects" Foreground="{StaticResource Faint}" Margin="0,10,0,0" FontSize="11"/>
                 </StackPanel>
-                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="10">
+                <DockPanel DockPanel.Dock="Bottom" Margin="10" LastChildFill="False">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Icon}" Content="&#xE713;" Command="{Binding OpenSettings}" ToolTip="Settings" AutomationProperties.Name="Settings"/>
                     <Button Content="+ Add" Command="{Binding AddProject}" ToolTip="Add a project folder (its config is found in its root)"/>
                     <Button Content="Import folder" Command="{Binding ImportFolder}" Margin="6,0,0,0" ToolTip="Add every project in a folder and the folders directly inside it"/>
-                    <Button Style="{StaticResource Icon}" Content="&#xE713;" Command="{Binding OpenSettings}" Margin="6,0,0,0" ToolTip="Settings" AutomationProperties.Name="Settings"/>
-                </StackPanel>
+                </DockPanel>
                 <TextBlock DockPanel.Dock="Bottom" Text="{Binding Updates.Status}" Foreground="{StaticResource Faint}" FontSize="11"
                            TextWrapping="Wrap" Margin="12,4,12,0" Visibility="{Binding Updates.HasUpdate, Converter={StaticResource Vis}}"
                            ToolTip="{Binding Updates.StatusDetail}"/>
@@ -131,21 +131,20 @@
             </Grid>
 
             <!-- totals -->
-            <TextBlock Grid.Row="1" Margin="20,0,20,6" Foreground="{StaticResource Muted}">
-                <Run Text="{Binding StatusText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding MemoryText, Mode=OneWay}"/>
-            </TextBlock>
+            <DockPanel Grid.Row="1" Margin="20,0,20,6">
+                <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" Content="Compact" IsChecked="{Binding Compact}"
+                          Foreground="{StaticResource Muted}" VerticalAlignment="Center"
+                          ToolTip="Show each service as a small tile, for projects with lots of services. Right-click a tile for more."/>
+                <TextBlock Foreground="{StaticResource Muted}" VerticalAlignment="Center">
+                    <Run Text="{Binding StatusText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding MemoryText, Mode=OneWay}"/>
+                </TextBlock>
+            </DockPanel>
 
             <!-- service cards -->
             <ListBox Grid.Row="2" ItemsSource="{Binding Services}" SelectedItem="{Binding SelectedService}" Margin="14,0,14,8"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" MaxHeight="560">
-                <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <UniformGrid VerticalAlignment="Top"
-                                     Columns="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource CardColumns}}"/>
-                    </ItemsPanelTemplate>
-                </ListBox.ItemsPanel>
-                <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem">
+                <ListBox.Resources>
+                    <Style x:Key="CardItem" TargetType="ListBoxItem">
                         <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
                         <Setter Property="Template">
                             <Setter.Value>
@@ -166,9 +165,7 @@
                             </Setter.Value>
                         </Setter>
                     </Style>
-                </ListBox.ItemContainerStyle>
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
+                    <DataTemplate x:Key="CardTemplate">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="4"/>
@@ -240,7 +237,122 @@
                             </StackPanel>
                         </Grid>
                     </DataTemplate>
-                </ListBox.ItemTemplate>
+                    <Style x:Key="ChipItem" TargetType="ListBoxItem">
+                        <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="card" Margin="3" CornerRadius="6" Background="{StaticResource Card}"
+                                            BorderBrush="{StaticResource Border}" BorderThickness="1" Cursor="Hand">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="card" Property="BorderBrush" Value="{StaticResource Faint}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="card" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                    <DataTemplate x:Key="ChipTemplate">
+                        <Grid Background="Transparent">
+                            <Grid.ToolTip>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding StateText}"/>
+                                    <TextBlock><Run Text="{Binding MemoryText, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding CpuText, Mode=OneWay}"/></TextBlock>
+                                    <TextBlock Text="{Binding DetailText}"/>
+                                    <TextBlock Text="Right-click for more" Opacity="0.6" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Grid.ToolTip>
+                            <Grid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Start / stop" Command="{Binding StartStop}"/>
+                                    <MenuItem Header="Restart" Command="{Binding Restart}"/>
+                                    <MenuItem Header="Open in browser" Command="{Binding OpenUrl}"/>
+                                    <MenuItem Header="Open log" Command="{Binding OpenLog}"/>
+                                    <MenuItem Header="Open folder" Command="{Binding OpenFolder}"/>
+                                    <Separator/>
+                                    <MenuItem Header="Enabled" IsCheckable="True" IsChecked="{Binding Enabled}"/>
+                                    <MenuItem Header="Edit service…" Command="{Binding Edit}"/>
+                                </ContextMenu>
+                            </Grid.ContextMenu>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="3"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Background="{Binding ColorBrush}" CornerRadius="6,0,0,6"/>
+                            <StackPanel Grid.Column="1" Margin="8,7,2,7">
+                                <DockPanel>
+                                    <Ellipse Width="8" Height="8" Fill="{Binding StateBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding MemoryText}" Foreground="{StaticResource Muted}" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                    <TextBlock TextTrimming="CharacterEllipsis">
+                                        <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"/>
+                                        <Run Text="{Binding PortText, Mode=OneWay}" Foreground="{StaticResource Faint}"/>
+                                    </TextBlock>
+                                </DockPanel>
+                                <DockPanel Margin="14,1,0,0">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding CpuText}" Foreground="{StaticResource Faint}" FontSize="11" Margin="6,0,0,0"/>
+                                    <TextBlock FontSize="11" Text="{Binding StateText}" Foreground="{Binding StateBrush}" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                                <Viewbox Stretch="Fill" Height="18" Margin="14,5,0,0">
+                                    <Canvas Width="120" Height="28">
+                                        <Polyline Points="{Binding Sparkline}" Stroke="{Binding ColorBrush}" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+                                    </Canvas>
+                                </Viewbox>
+                            </StackPanel>
+                            <Button Grid.Column="2" Command="{Binding StartStop}" Margin="0,0,4,0" VerticalAlignment="Center">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource Icon}">
+                                        <Setter Property="Content" Value="&#xE768;"/>
+                                        <Setter Property="ToolTip" Value="Start"/>
+                                        <Setter Property="AutomationProperties.Name" Value="Start"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                <Setter Property="Content" Value="&#xE71A;"/>
+                                                <Setter Property="ToolTip" Value="Stop"/>
+                                                <Setter Property="AutomationProperties.Name" Value="Stop"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.Resources>
+                <ListBox.Style>
+                    <Style TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+                        <Setter Property="ItemContainerStyle" Value="{DynamicResource CardItem}"/>
+                        <Setter Property="ItemTemplate" Value="{DynamicResource CardTemplate}"/>
+                        <Setter Property="ItemsPanel">
+                            <Setter.Value>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid VerticalAlignment="Top"
+                                                 Columns="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource CardColumns}}"/>
+                                </ItemsPanelTemplate>
+                            </Setter.Value>
+                        </Setter>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Compact}" Value="True">
+                                <Setter Property="ItemContainerStyle" Value="{DynamicResource ChipItem}"/>
+                                <Setter Property="ItemTemplate" Value="{DynamicResource ChipTemplate}"/>
+                                <Setter Property="ItemsPanel">
+                                    <Setter.Value>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid VerticalAlignment="Top"
+                                                         Columns="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource CardColumns}, ConverterParameter=220}"/>
+                                        </ItemsPanelTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ListBox.Style>
             </ListBox>
 
             <Border Grid.Row="3" Background="{StaticResource Border}" Height="1" VerticalAlignment="Center"/>
@@ -262,15 +374,25 @@
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal">
                                     <Ellipse Width="7" Height="7" Fill="{Binding ColorHex, Converter={StaticResource HexBrush}}" Margin="0,0,7,0"/>
-                                    <TextBlock Text="{Binding Name}"/>
+                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                    <Button Style="{StaticResource Icon}" Content="&#xE711;" FontSize="9" MinWidth="0" Padding="4,3" Margin="6,-4,-8,-4"
+                                            Command="{Binding DataContext.CloseLog, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}"
+                                            Visibility="{Binding CanClose, Converter={StaticResource Vis}}"
+                                            ToolTip="Close this log. Click the service again to reopen it." AutomationProperties.Name="Close log"/>
                                 </StackPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-
+                    <Button Grid.Column="1" Content="Earlier runs ▾" Click="Runs_Click" Padding="10,2" Margin="8,4,10,4"
+                            Visibility="{Binding SelectedLog.HasRuns, Converter={StaticResource Vis}, FallbackValue=Collapsed}"
+                            ToolTip="Open the log of an earlier run of this service. Dev Runner keeps the last 10 runs (and any that crashed) for 7 days.">
+                        <Button.ContextMenu>
+                            <ContextMenu/>
+                        </Button.ContextMenu>
+                    </Button>
                 </Grid>
                 <c:LogView x:Name="Log" Lines="{Binding SelectedLog.Lines}" ClearCommand="{Binding ClearLog}"
-                           EmptyText="No output yet. Start a service to see its log here."/>
+                           EmptyText="{Binding LogEmptyText}"/>
             </DockPanel>
         </Grid>
 

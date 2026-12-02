@@ -41,6 +41,8 @@ namespace mk.dev.runner.desktop.ViewModels
             EditProject = new Command(DoEditProject, () => Runner != null && !_busy);
             Reload = new Command(ReloadConfig, () => !_busy);
             ClearLog = new Command(() => SelectedLog?.Clear());
+            CloseLog = new Command(p => DoCloseLog(p as LogSourceViewModel));
+            LogSources.CollectionChanged += (_, _) => Raise(nameof(LogEmptyText));
             Remove = new Command(() => { _main.Selected = this; _main.RemoveProject.Execute(null); }, () => Runner?.SessionActive != true);
         }
 
@@ -60,8 +62,14 @@ namespace mk.dev.runner.desktop.ViewModels
             get => _selectedLog;
             set
             {
-                if (Set(ref _selectedLog, value))
-                    value?.Pull();
+                if (!Set(ref _selectedLog, value))
+                    return;
+                value?.Pull();
+                if (value != null && Services.FirstOrDefault(s => s.Log == value) is { } owner && owner != _selectedService)
+                {
+                    _selectedService = owner;
+                    Raise(nameof(SelectedService));
+                }
             }
         }
 
@@ -71,9 +79,48 @@ namespace mk.dev.runner.desktop.ViewModels
             get => _selectedService;
             set
             {
-                if (Set(ref _selectedService, value) && value != null)
-                    SelectedLog = value.Log;
+                if (!Set(ref _selectedService, value) || value == null)
+                    return;
+                if (!LogSources.Contains(value.Log))
+                {
+                    var build = BuildLog != null ? LogSources.IndexOf(BuildLog) : -1;
+                    LogSources.Insert(build >= 0 ? build : LogSources.Count, value.Log);
+                    SaveOpenLogs();
+                }
+                SelectedLog = value.Log;
             }
+        }
+
+        public Command CloseLog { get; }
+
+        public string LogEmptyText => LogSources.Count == 0
+            ? "No logs open. Click a service to open its log."
+            : "No output yet. Start a service to see its log here.";
+
+        // Log tabs are pinned: clicking a service opens its tab, and it stays until its × is clicked.
+        private void DoCloseLog(LogSourceViewModel? log)
+        {
+            if (log == null || !log.CanClose)
+                return;
+            var at = LogSources.IndexOf(log);
+            if (at < 0)
+                return;
+            var wasSelected = SelectedLog == log;
+            LogSources.RemoveAt(at);
+            if (wasSelected || SelectedLog == null)
+                SelectedLog = LogSources.Count == 0 ? null : LogSources[Math.Min(at, LogSources.Count - 1)];
+            if (_selectedService?.Log == log)
+            {
+                _selectedService = Services.FirstOrDefault(s => s.Log == SelectedLog);
+                Raise(nameof(SelectedService));
+            }
+            SaveOpenLogs();
+        }
+
+        private void SaveOpenLogs()
+        {
+            Entry.OpenLogs = LogSources.Where(l => l.CanClose).Select(l => l.Key).ToList();
+            _main.SaveSettings();
         }
 
         public Command StartAll { get; }
@@ -114,6 +161,19 @@ namespace mk.dev.runner.desktop.ViewModels
             }
         }
 
+        public bool Compact
+        {
+            get => Entry.Compact;
+            set
+            {
+                if (Entry.Compact == value)
+                    return;
+                Entry.Compact = value;
+                Raise();
+                _main.SaveSettings();
+            }
+        }
+
         private bool _busy;
         private string _busyText = "";
         public string BusyText { get => _busyText; private set => Set(ref _busyText, value); }
@@ -145,17 +205,21 @@ namespace mk.dev.runner.desktop.ViewModels
             if (Runner != null)
             {
                 foreach (var s in Runner.Services)
-                {
-                    var vm = new ServiceViewModel(this, Runner, s);
-                    Services.Add(vm);
-                    LogSources.Add(vm.Log);
-                }
+                    Services.Add(new ServiceViewModel(this, Runner, s));
+                var open = Entry.OpenLogs ?? (Services.Count > 0 ? [Services[0].Key] : []);
+                foreach (var key in open)
+                    if (Services.FirstOrDefault(s => s.Key.Equals(key, StringComparison.OrdinalIgnoreCase)) is { } svc && !LogSources.Contains(svc.Log))
+                        LogSources.Add(svc.Log);
                 if (Runner.IsManaged && BuildLog != null)
                     LogSources.Add(BuildLog);
             }
-            SelectedService = Services.FirstOrDefault(s => s.Key == keep) ?? Services.FirstOrDefault();
-            if (SelectedLog == null || !LogSources.Contains(SelectedLog))
-                SelectedLog = LogSources.FirstOrDefault();
+            var keepLog = SelectedLog?.Key;
+            _selectedService = null;
+            _selectedLog = null;
+            SelectedLog = LogSources.FirstOrDefault(l => l.Key == keepLog)
+                ?? LogSources.FirstOrDefault(l => l.Key == keep)
+                ?? LogSources.FirstOrDefault();
+            Raise(nameof(SelectedService));
             Raise(nameof(IsManaged));
             Raise(nameof(ModeText));
         }
@@ -166,7 +230,7 @@ namespace mk.dev.runner.desktop.ViewModels
             r.Notice += n => _main.OnNotice(this, n);
             r.ServicesChanged += () => Application.Current.Dispatcher.BeginInvoke(BuildServices);
             Runner = r;
-            BuildLog = new LogSourceViewModel("Build", () => r.BuildLog, "#c084fc");
+            BuildLog = new LogSourceViewModel("Build", () => r.BuildLog, "#c084fc") { Key = "build", CanClose = false };
             Raise(nameof(Runner));
             Raise(nameof(ConfigPath));
         }

@@ -56,7 +56,7 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="{Binding Seq}" Foreground="#52525b" TextAlignment="Right" Margin="0,0,12,0"/>
-                            <TextBlock Grid.Column="1" c:AnsiText.Line="{Binding}" Foreground="#D4D4D8"
+                            <TextBlock Grid.Column="1" c:AnsiText.Line="{Binding}" Foreground="#D4D4D8" Cursor="IBeam"
                                        c:AnsiText.Highlight="{Binding SearchText, ElementName=Root}"
                                        TextWrapping="{Binding WrapMode, ElementName=Root}"/>
                         </Grid>

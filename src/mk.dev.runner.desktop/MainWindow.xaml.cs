@@ -45,6 +45,44 @@ namespace mk.dev.runner.desktop
             }
         }
 
+        private void Runs_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { ContextMenu: { } menu, DataContext: ProjectViewModel { SelectedLog: { Runs: { } runs } log } } b)
+                return;
+            menu.Items.Clear();
+            var current = log.CurrentRun?.Invoke();
+            var list = runs();
+            foreach (var listed in list)
+            {
+                var isCurrent = string.Equals(listed.Path, current, StringComparison.OrdinalIgnoreCase);
+                var run = isCurrent && log.CurrentCrashed?.Invoke() == true ? listed with { Crashed = true } : listed;
+                var item = new MenuItem { Header = RunLabel(run, isCurrent) };
+                if (run.Crashed)
+                    item.Foreground = Palette.Brush(Palette.Bad);
+                var path = run.Path;
+                var title = $"{log.Name} log · {item.Header}";
+                item.Click += (_, _) => new Views.LogFileWindow(title, path).Show();
+                menu.Items.Add(item);
+            }
+            if (list.Count == 0)
+                menu.Items.Add(new MenuItem { Header = "No runs yet", IsEnabled = false });
+            menu.PlacementTarget = b;
+            menu.IsOpen = true;
+        }
+
+        private static string RunLabel(core.Logs.RunLog run, bool current)
+        {
+            var day = run.Started.Date == DateTime.Today ? "Today"
+                : run.Started.Date == DateTime.Today.AddDays(-1) ? "Yesterday"
+                : run.Started.ToString("ddd d MMM");
+            var label = $"{day} {run.Started:HH:mm:ss}";
+            if (current)
+                label += " · this run";
+            if (run.Crashed)
+                label += " · crashed";
+            return label;
+        }
+
         private static bool Shortcut(MainViewModel vm, KeyEventArgs e)
         {
             if (e.Key != Key.F5 || vm.Selected is not { } project)

@@ -1,6 +1,6 @@
 using System.Net.Http;
-using System.Net.Sockets;
 using mk.dev.runner.core.Config;
+using mk.helpers;
 
 namespace mk.dev.runner.core.Runtime
 {
@@ -32,19 +32,9 @@ namespace mk.dev.runner.core.Runtime
             }
         }
 
-        private static async Task<bool> Answers(int port)
+        private static Task<bool> Answers(int port)
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(1));
-            try
-            {
-                using var tcp = new TcpClient();
-                await tcp.ConnectAsync("localhost", port, cts.Token);
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
+            return IpHelper.IsPortOpenAsync("localhost", port, TimeSpan.FromSeconds(1));
         }
 
         private static async Task<ProbeResult> Http(string url)

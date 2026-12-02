@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using mk.dev.runner.core.Logs;
 using mk.dev.runner.core.Native;
 using mk.dev.runner.core.Runtime;
+using mk.helpers;
 
 namespace mk.dev.runner.core
 {
@@ -31,14 +32,14 @@ namespace mk.dev.runner.core
         private readonly List<string> _buildErrors = [];
         private List<HashSet<string>> _depDirs = [];
         private FileSystemWatcher? _srcWatcher;
-        private Timer? _srcDebounce;
+        private IDisposable? _srcDebounce;
         private readonly HashSet<string> _changed = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, DateTime> _seenMtimes = new(StringComparer.OrdinalIgnoreCase);
         private DateTime _watchStartedAt;
         private bool _rebuildAll;
 
         private readonly List<FileSystemWatcher> _envWatchers = [];
-        private Timer? _envDebounce;
+        private IDisposable? _envDebounce;
         private DateTime? _envChangedAt;
         private int _metricsQueued;
 
@@ -87,9 +88,37 @@ namespace mk.dev.runner.core
             return Project.UrlOf(s.Config);
         }
 
+        public string RunsDirOf(ServiceRunner s)
+        {
+            return Path.Combine(Project.LogsDir, AppPaths.Safe(s.Key));
+        }
+
+        public IReadOnlyList<RunLog> RunsOf(ServiceRunner s)
+        {
+            return RunLogs.List(RunsDirOf(s));
+        }
+
         public string LogFileOf(ServiceRunner s)
         {
-            return Path.Combine(Project.LogsDir, AppPaths.Safe(s.Key) + ".log");
+            return s.Logs.Path ?? RunsOf(s).FirstOrDefault()?.Path ?? Path.Combine(RunsDirOf(s), "none.log");
+        }
+
+        private void BeginRun(ServiceRunner s)
+        {
+            CloseRun(s);
+            var dir = RunsDirOf(s);
+            var now = DateTime.Now;
+            s.Logs.OpenFile(RunLogs.NewPath(dir, now), $"{s.Name} ({Project.Name}): run started {now:g}");
+            RunLogs.Prune(dir, Project.Config.Globals.KeepRuns, s.Logs.Path, now);
+        }
+
+        private static void CloseRun(ServiceRunner s)
+        {
+            var path = s.Logs.Path;
+            s.Logs.CloseFile();
+            if (s.RunCrashed && path != null)
+                RunLogs.MarkCrashed(path);
+            s.RunCrashed = false;
         }
 
         public string BuildLogFile => Path.Combine(Project.LogsDir, "_build.log");
@@ -196,7 +225,7 @@ namespace mk.dev.runner.core
                     if (!SessionActive)
                         return;
                 }
-                BuildLog.Add("\x1b[36m[build] clean rebuild…\x1b[0m");
+                BuildLog.Add("\x1b[36m[build] clean rebuildâ€¦\x1b[0m");
                 var idxs = _services.Where(s => s.Config.IsDotnet && IsEnabled(s)).Select(s => s.Index).ToHashSet();
                 QueueBuild(idxs, true);
             });
@@ -251,7 +280,6 @@ namespace mk.dev.runner.core
                 var stamp = DateTime.Now.ToString("g");
                 foreach (var s in _services)
                 {
-                    s.Logs.OpenFile(LogFileOf(s), $"{s.Name} ({Project.Name}): session {stamp}");
                     s.Fails = 0;
                     s.Stopped = false;
                     s.State = IsEnabled(s) ? ServiceState.Stopped : ServiceState.Disabled;
@@ -272,10 +300,10 @@ namespace mk.dev.runner.core
                     if (Project.Config.Globals.AutoRebuild)
                     {
                         StartSourceWatcher();
-                        BuildLog.Add("\x1b[36m[watch] auto-rebuild ON — watching *.cs/.csproj/.razor/.cshtml\x1b[0m");
+                        BuildLog.Add("\x1b[36m[watch] auto-rebuild ON â€” watching *.cs/.csproj/.razor/.cshtml\x1b[0m");
                     }
                     else
-                        BuildLog.Add("\x1b[90m[watch] auto-rebuild OFF — restart a service to rebuild it\x1b[0m");
+                        BuildLog.Add("\x1b[90m[watch] auto-rebuild OFF â€” restart a service to rebuild it\x1b[0m");
                 }
             }
             catch
@@ -297,7 +325,7 @@ namespace mk.dev.runner.core
                     if (s.State != ServiceState.Disabled)
                     {
                         s.State = ServiceState.Disabled;
-                        s.Logs.Add("\x1b[90m[runner] disabled — enable it to start.\x1b[0m");
+                        s.Logs.Add("\x1b[90m[runner] disabled â€” enable it to start.\x1b[0m");
                     }
                     continue;
                 }
@@ -312,7 +340,7 @@ namespace mk.dev.runner.core
             }
             if (dotnet.Count > 0)
             {
-                BuildLog.Add($"\x1b[2m[build] building {Path.GetFileName(Project.SolutionPath ?? "solution")}…\x1b[0m");
+                BuildLog.Add($"\x1b[2m[build] building {Path.GetFileName(Project.SolutionPath ?? "solution")}â€¦\x1b[0m");
                 QueueBuild(dotnet, true);
             }
         }
@@ -350,7 +378,7 @@ namespace mk.dev.runner.core
             }
 
             foreach (var s in _services)
-                s.Logs.CloseFile();
+                CloseRun(s);
             BuildLog.CloseFile();
             BuildState = BuildState.Idle;
 
