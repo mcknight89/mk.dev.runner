@@ -96,7 +96,10 @@ namespace mk.dev.runner.core
 
         private string ServiceSnapshot(ServiceConfig c)
         {
-            return $"{JsonSerializer.Serialize(c)}|{Project.PortOf(c)}|{Project.IsEnabled(c)}";
+            // The section only changes where it's shown, so moving a service between sections doesn't restart it.
+            var node = JsonSerializer.SerializeToNode(c)!.AsObject();
+            node.Remove(nameof(ServiceConfig.Group));
+            return $"{node.ToJsonString()}|{Project.PortOf(c)}|{Project.IsEnabled(c)}";
         }
 
         private string SessionSnapshot()

@@ -1,9 +1,12 @@
 {
   "globals": { "dotnetMode": "watch", "autoRetry": true, "maxRetries": 2 },
+  "sections": ["App", "Docker"],
   "services": [
-    { "key": "api", "name": "Sample API", "type": "dotnet", "dir": "api", "defaultPort": 5180, "url": "http://localhost:{port}/" },
-    { "key": "web", "name": "Sample Web", "type": "npm", "dir": "web", "defaultPort": 5181 },
-    { "key": "worker", "name": "Worker", "type": "command", "dir": "worker", "cmd": "node", "args": ["worker.js"], "health": { "type": "log", "pattern": "started" } },
-    { "key": "crashy", "name": "Crashy", "type": "command", "dir": "worker", "cmd": "node", "args": ["crash.js"], "enabled": false }
+    { "key": "api", "name": "Sample API", "type": "dotnet", "dir": "api", "defaultPort": 5180, "url": "http://localhost:{port}/", "group": "App" },
+    { "key": "web", "name": "Sample Web", "type": "npm", "dir": "web", "defaultPort": 5181, "group": "App" },
+    { "key": "worker", "name": "Worker", "type": "command", "dir": "worker", "cmd": "node", "args": ["worker.js"], "health": { "type": "log", "pattern": "started" }, "group": "App" },
+    { "key": "crashy", "name": "Crashy", "type": "command", "dir": "worker", "cmd": "node", "args": ["crash.js"], "enabled": false, "group": "App" },
+    { "key": "redis", "name": "Redis", "type": "docker", "image": "redis:7-alpine", "defaultPort": 5182, "containerPort": 6379, "group": "Docker" },
+    { "key": "site", "name": "Static site", "type": "compose", "dir": "docker", "composeService": "site", "defaultPort": 5183, "group": "Docker" }
   ]
 }

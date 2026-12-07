@@ -38,7 +38,7 @@ namespace mk.dev.runner.core
                 _ => null,
             };
 
-            var probes = kind is HealthCheck.Port or HealthCheck.Http || (kind == HealthCheck.Auto && (port is > 0 || !c.IsDotnet));
+            var probes = kind is HealthCheck.Port or HealthCheck.Http || (kind == HealthCheck.Auto && (port is > 0 || !c.IsDotnet && !c.IsContainer));
             if (kind == HealthCheck.None || (kind == HealthCheck.Auto && !probes && s.Ready == null))
             {
                 MarkRunning(s);

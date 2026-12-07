@@ -132,6 +132,10 @@
 
             <!-- totals -->
             <DockPanel Grid.Row="1" Margin="20,0,20,6">
+                <Button DockPanel.Dock="Right" Content="+ Section" Command="{Binding AddSection}" Padding="8,2" Margin="8,0,0,0"
+                        ToolTip="Add a heading to group services under. Drag services onto it."/>
+                <Button DockPanel.Dock="Right" Content="+ Service" Command="{Binding AddServiceHere}" Padding="8,2" Margin="16,0,0,0"
+                        ToolTip="Add a service to this project. To add one to a section, use the section's ⋯ menu."/>
                 <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" Content="Compact" IsChecked="{Binding Compact}"
                           Foreground="{StaticResource Muted}" VerticalAlignment="Center"
                           ToolTip="Show each service as a small tile, for projects with lots of services. Right-click a tile for more."/>
@@ -140,19 +144,23 @@
                 </TextBlock>
             </DockPanel>
 
-            <!-- service cards -->
-            <ListBox Grid.Row="2" ItemsSource="{Binding Services}" SelectedItem="{Binding SelectedService}" Margin="14,0,14,8"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" MaxHeight="560">
-                <ListBox.Resources>
+            <!-- services, in sections -->
+            <ScrollViewer Grid.Row="2" Margin="14,0,14,8" MaxHeight="560" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer.Resources>
                     <Style x:Key="CardItem" TargetType="ListBoxItem">
+                        <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
                         <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ListBoxItem">
-                                    <Border x:Name="card" Margin="6" CornerRadius="8" Background="{StaticResource Card}"
-                                            BorderBrush="{StaticResource Border}" BorderThickness="1" Cursor="Hand">
-                                        <ContentPresenter/>
-                                    </Border>
+                                    <Grid>
+                                        <Border x:Name="card" Margin="6" CornerRadius="8" Background="{StaticResource Card}"
+                                                BorderBrush="{StaticResource Border}" BorderThickness="1" Cursor="Hand">
+                                            <ContentPresenter/>
+                                        </Border>
+                                        <Border x:Name="drop" Width="3" CornerRadius="2" Margin="1,6,0,6" HorizontalAlignment="Left"
+                                                Background="{StaticResource Accent}" Visibility="Collapsed"/>
+                                    </Grid>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
                                             <Setter TargetName="card" Property="BorderBrush" Value="{StaticResource Faint}"/>
@@ -160,13 +168,22 @@
                                         <Trigger Property="IsSelected" Value="True">
                                             <Setter TargetName="card" Property="BorderBrush" Value="{StaticResource Accent}"/>
                                         </Trigger>
+                                        <DataTrigger Binding="{Binding IsDropBefore}" Value="True">
+                                            <Setter TargetName="drop" Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </Setter.Value>
                         </Setter>
                     </Style>
                     <DataTemplate x:Key="CardTemplate">
-                        <Grid>
+                        <Grid Background="Transparent">
+                            <Grid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Edit service…" Command="{Binding Edit}"/>
+                                    <MenuItem Header="Remove service…" Command="{Binding Remove}"/>
+                                </ContextMenu>
+                            </Grid.ContextMenu>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="4"/>
                                 <ColumnDefinition Width="*"/>
@@ -238,14 +255,19 @@
                         </Grid>
                     </DataTemplate>
                     <Style x:Key="ChipItem" TargetType="ListBoxItem">
+                        <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
                         <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ListBoxItem">
-                                    <Border x:Name="card" Margin="3" CornerRadius="6" Background="{StaticResource Card}"
-                                            BorderBrush="{StaticResource Border}" BorderThickness="1" Cursor="Hand">
-                                        <ContentPresenter/>
-                                    </Border>
+                                    <Grid>
+                                        <Border x:Name="card" Margin="3" CornerRadius="6" Background="{StaticResource Card}"
+                                                BorderBrush="{StaticResource Border}" BorderThickness="1" Cursor="Hand">
+                                            <ContentPresenter/>
+                                        </Border>
+                                        <Border x:Name="drop" Width="3" CornerRadius="2" Margin="0,3,0,3" HorizontalAlignment="Left"
+                                                Background="{StaticResource Accent}" Visibility="Collapsed"/>
+                                    </Grid>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
                                             <Setter TargetName="card" Property="BorderBrush" Value="{StaticResource Faint}"/>
@@ -253,6 +275,9 @@
                                         <Trigger Property="IsSelected" Value="True">
                                             <Setter TargetName="card" Property="BorderBrush" Value="{StaticResource Accent}"/>
                                         </Trigger>
+                                        <DataTrigger Binding="{Binding IsDropBefore}" Value="True">
+                                            <Setter TargetName="drop" Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </Setter.Value>
@@ -279,6 +304,7 @@
                                     <Separator/>
                                     <MenuItem Header="Enabled" IsCheckable="True" IsChecked="{Binding Enabled}"/>
                                     <MenuItem Header="Edit service…" Command="{Binding Edit}"/>
+                                    <MenuItem Header="Remove service…" Command="{Binding Remove}"/>
                                 </ContextMenu>
                             </Grid.ContextMenu>
                             <Grid.ColumnDefinitions>
@@ -324,11 +350,19 @@
                             </Button>
                         </Grid>
                     </DataTemplate>
-                </ListBox.Resources>
-                <ListBox.Style>
-                    <Style TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+                    <Style x:Key="SectionList" TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+                        <Setter Property="c:ServiceDrag.IsSource" Value="True"/>
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="BorderThickness" Value="0"/>
                         <Setter Property="ItemContainerStyle" Value="{DynamicResource CardItem}"/>
                         <Setter Property="ItemTemplate" Value="{DynamicResource CardTemplate}"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBox">
+                                    <ItemsPresenter/>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
                         <Setter Property="ItemsPanel">
                             <Setter.Value>
                                 <ItemsPanelTemplate>
@@ -338,7 +372,7 @@
                             </Setter.Value>
                         </Setter>
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding Compact}" Value="True">
+                            <DataTrigger Binding="{Binding Owner.Compact}" Value="True">
                                 <Setter Property="ItemContainerStyle" Value="{DynamicResource ChipItem}"/>
                                 <Setter Property="ItemTemplate" Value="{DynamicResource ChipTemplate}"/>
                                 <Setter Property="ItemsPanel">
@@ -352,8 +386,95 @@
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
-                </ListBox.Style>
-            </ListBox>
+                </ScrollViewer.Resources>
+                <ItemsControl ItemsSource="{Binding Sections}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border x:Name="box" c:ServiceDrag.IsTarget="True" Background="Transparent" BorderBrush="Transparent"
+                                    BorderThickness="1" CornerRadius="8" Margin="0,0,0,2">
+                                <StackPanel>
+                                    <Border x:Name="head" Margin="6,4,6,2" Padding="4,0" CornerRadius="6" Background="Transparent"
+                                            BorderBrush="{StaticResource Border}" BorderThickness="0,0,0,1"
+                                            Visibility="{Binding ShowHeader, Converter={StaticResource Vis}}">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource Icon}" Content="&#xE712;" Click="More_Click"
+                                                    ToolTip="Section options" AutomationProperties.Name="Section options">
+                                                <Button.ContextMenu>
+                                                    <ContextMenu>
+                                                        <MenuItem Header="Add a service here…" Command="{Binding AddService}"/>
+                                                        <MenuItem Header="Rename section…" Command="{Binding Rename}"/>
+                                                        <MenuItem Header="Move section up" Command="{Binding MoveUp}"/>
+                                                        <MenuItem Header="Move section down" Command="{Binding MoveDown}"/>
+                                                        <Separator/>
+                                                        <MenuItem Header="Remove section…" Command="{Binding Remove}"/>
+                                                    </ContextMenu>
+                                                </Button.ContextMenu>
+                                            </Button>
+                                            <Button DockPanel.Dock="Right" Command="{Binding StartStop}">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource Icon}">
+                                                        <Setter Property="Content" Value="&#xE768;"/>
+                                                        <Setter Property="ToolTip" Value="Start this section's services"/>
+                                                        <Setter Property="AutomationProperties.Name" Value="Start section"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                <Setter Property="Content" Value="&#xE71A;"/>
+                                                                <Setter Property="ToolTip" Value="Stop this section's services"/>
+                                                                <Setter Property="AutomationProperties.Name" Value="Stop section"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                            <Button Command="{Binding Toggle}" Cursor="Hand" HorizontalContentAlignment="Stretch"
+                                                    AutomationProperties.Name="{Binding Title}"
+                                                    ToolTip="Click to fold this section away or show it again. Drag services onto a section to move them.">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border Background="Transparent" Padding="0,5">
+                                                            <ContentPresenter/>
+                                                        </Border>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                                <DockPanel>
+                                                    <TextBlock x:Name="chevron" Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10"
+                                                               Foreground="{StaticResource Muted}" VerticalAlignment="Center" Width="16"/>
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                    <Ellipse Width="7" Height="7" Fill="{Binding StatusBrush}" Margin="10,0,6,0" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                </DockPanel>
+                                            </Button>
+                                        </DockPanel>
+                                    </Border>
+                                    <ListBox x:Name="cards" ItemsSource="{Binding Services}" Style="{StaticResource SectionList}"/>
+                                    <TextBlock x:Name="empty" Visibility="Collapsed" Margin="12,6,12,10" Foreground="{StaticResource Faint}" FontSize="12"
+                                               Text="Nothing here yet. Drag a service onto this section, or use its ⋯ menu to add one."/>
+                                </StackPanel>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsExpanded}" Value="False">
+                                    <Setter TargetName="cards" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="chevron" Property="Text" Value="&#xE76C;"/>
+                                </DataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsEmpty}" Value="True"/>
+                                        <Condition Binding="{Binding IsExpanded}" Value="True"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter TargetName="empty" Property="Visibility" Value="Visible"/>
+                                </MultiDataTrigger>
+                                <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
+                                    <Setter TargetName="box" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                </DataTrigger>
+                                <Trigger SourceName="head" Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="head" Property="Background" Value="{StaticResource Card}"/>
+                                </Trigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
 
             <Border Grid.Row="3" Background="{StaticResource Border}" Height="1" VerticalAlignment="Center"/>
             <GridSplitter Grid.Row="3" HorizontalAlignment="Stretch" Background="Transparent" Height="5" ResizeDirection="Rows" Cursor="SizeNS"/>

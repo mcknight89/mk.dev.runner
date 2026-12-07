@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using Microsoft.Win32;
 using mk.dev.runner.core;
 using mk.dev.runner.desktop.ViewModels;
+using mk.helpers;
 
 namespace mk.dev.runner.desktop.Views
 {
@@ -17,11 +18,19 @@ namespace mk.dev.runner.desktop.Views
 
         public ServiceDefinition D { get; }
 
+        // A new service's key follows its name until the key is typed in.
+        public bool AutoKey { get; set; }
+
         public string Name
         {
             get => D.Name; set
             {
                 D.Name = value;
+                if (AutoKey && value.ToSlug() is { Length: > 0 } slug)
+                {
+                    D.Key = slug;
+                    Raise(nameof(Key));
+                }
                 Raise();
                 Raise(nameof(Title));
             }
@@ -30,6 +39,8 @@ namespace mk.dev.runner.desktop.Views
         {
             get => D.Key; set
             {
+                if (D.Key != value)
+                    AutoKey = false;
                 D.Key = value;
                 Raise();
                 Raise(nameof(Title));
@@ -63,6 +74,15 @@ namespace mk.dev.runner.desktop.Views
                 Raise();
             }
         }
+        public string? Group
+        {
+            get => D.Group; set
+            {
+                D.Group = value;
+                Raise();
+                Raise(nameof(Subtitle));
+            }
+        }
         public bool Enabled
         {
             get => D.Enabled; set
@@ -76,6 +96,47 @@ namespace mk.dev.runner.desktop.Views
             get => D.Script; set
             {
                 D.Script = value;
+                Raise();
+            }
+        }
+        public string? Image
+        {
+            get => D.Image; set
+            {
+                D.Image = value;
+                Raise();
+            }
+        }
+        public string ContainerPortText
+        {
+            get => D.ContainerPort?.ToString() ?? "";
+            set
+            {
+                D.ContainerPort = int.TryParse(value.Trim(), out var p) ? p : null;
+                Raise();
+            }
+        }
+        public string? DockerArgs
+        {
+            get => D.DockerArgs; set
+            {
+                D.DockerArgs = value;
+                Raise();
+            }
+        }
+        public string? ComposeFile
+        {
+            get => D.ComposeFile; set
+            {
+                D.ComposeFile = value;
+                Raise();
+            }
+        }
+        public string? ComposeService
+        {
+            get => D.ComposeService; set
+            {
+                D.ComposeService = value;
                 Raise();
             }
         }
@@ -151,9 +212,13 @@ namespace mk.dev.runner.desktop.Views
                 return Project.HealthUrl(Address, path);
             }
         }
-        public string PortHint => D.Type == "dotnet"
-            ? "Dev Runner starts the app on this port (it sets ASPNETCORE_URLS). Empty = the app picks."
-            : "Dev Runner passes it to the app as PORT. Empty = none.";
+        public string PortHint => D.Type switch
+        {
+            "dotnet" => "Dev Runner starts the app on this port (it sets ASPNETCORE_URLS). Empty = the app picks.",
+            "docker" => "The port on this PC; it's mapped to the container's port below. Empty = no port published.",
+            "compose" => "The port the compose file publishes, so the health check and Browser know where to look.",
+            _ => "Dev Runner passes it to the app as PORT. Empty = none.",
+        };
         public string AddressHint => string.IsNullOrWhiteSpace(D.Url)
             ? $"What Browser opens and the URL check uses. Empty = {DefaultAddress ?? "none until there's a port"}."
             : "What Browser opens and the URL check uses. {port} becomes the port.";
@@ -181,7 +246,7 @@ namespace mk.dev.runner.desktop.Views
         public bool PortInvalid { get; private set; }
 
         public string Title => string.IsNullOrWhiteSpace(Name) ? (string.IsNullOrWhiteSpace(Key) ? "New service" : Key) : Name;
-        public string Subtitle => string.Join(" · ", new[] { Type, Dir is "." or "" ? null : Dir, D.Port is { } p ? $":{p}" : null }.Where(x => x != null));
+        public string Subtitle => string.Join(" · ", new[] { string.IsNullOrWhiteSpace(Group) ? null : Group.Trim(), Type, Dir is "." or "" ? null : Dir, D.Port is { } p ? $":{p}" : null }.Where(x => x != null));
 
         public event Action? TypeChanged;
     }
@@ -205,7 +270,7 @@ namespace mk.dev.runner.desktop.Views
 
         public bool Saved { get; private set; }
 
-        public ProjectEditorWindow(ProjectViewModel vm, string? serviceKey = null)
+        public ProjectEditorWindow(ProjectViewModel vm, string? serviceKey = null, bool single = false, string? newInSection = null)
         {
             InitializeComponent();
             InputBindings.Add(new KeyBinding(new Command(() => Save_Click(this, new RoutedEventArgs())), Key.S, ModifierKeys.Control));
@@ -243,6 +308,28 @@ namespace mk.dev.runner.desktop.Views
                 List.SelectedIndex = _rows.Count > 0 ? 0 : -1;
             ShowSelected();
             UpdateModeFields();
+
+            // One service on its own, opened from its card or a section in the main window.
+            if (single || newInSection != null)
+            {
+                ProjectBox.Visibility = Visibility.Collapsed;
+                ListPane.Visibility = Visibility.Collapsed;
+                ListColumn.Width = new GridLength(0);
+                GapColumn.Width = new GridLength(0);
+                Width = 680;
+                Height = 780;
+                MinWidth = 520;
+                Heading.Margin = new Thickness(0, 0, 0, 12);
+            }
+            if (newInSection != null)
+            {
+                Add_Click(this, new RoutedEventArgs());
+                Selected!.Group = newInSection.Length > 0 ? newInSection : null;
+                Selected.Name = "";
+                Selected.AutoKey = true;
+                Heading.Text = newInSection.Length > 0 ? $"Add a service to {newInSection}" : "Add a service";
+                Title = $"Add a service — {vm.Name}";
+            }
         }
 
         private ServiceRow Hook(ServiceRow r)
@@ -276,12 +363,22 @@ namespace mk.dev.runner.desktop.Views
                 return;
             NpmFields.Visibility = r.Type == "npm" ? Visibility.Visible : Visibility.Collapsed;
             CommandFields.Visibility = r.Type == "command" ? Visibility.Visible : Visibility.Collapsed;
+            DockerFields.Visibility = r.Type == "docker" ? Visibility.Visible : Visibility.Collapsed;
+            ComposeFields.Visibility = r.Type == "compose" ? Visibility.Visible : Visibility.Collapsed;
+            ArgsFields.Visibility = r.Type == "compose" ? Visibility.Collapsed : Visibility.Visible;
             ArgsHint.Text = r.Type switch
             {
+                "docker" => "Arguments for the container's command, after the image. Usually empty.",
                 "dotnet" => "Extra arguments for your app, after --. Usually empty.",
                 "npm" => "Extra arguments for the script, after --. Usually empty.",
                 _ => "Arguments for the command, e.g. server.js --verbose",
             };
+        }
+
+        private void GroupBox_DropDownOpened(object? sender, EventArgs e)
+        {
+            GroupBox.ItemsSource = _rows.Select(r => r.Group?.Trim()).Where(g => !string.IsNullOrEmpty(g))
+                .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
         private void DotnetMode_Changed(object sender, SelectionChangedEventArgs e)
@@ -310,6 +407,7 @@ namespace mk.dev.runner.desktop.Views
                 Dir = ".",
                 Type = "dotnet",
                 Color = Project.Colors.FirstOrDefault(c => !used.Contains(c)) ?? "cyan",
+                Group = Selected?.Group,
             }));
             _rows.Add(row);
             List.SelectedItem = row;

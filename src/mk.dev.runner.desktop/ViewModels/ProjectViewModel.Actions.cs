@@ -13,7 +13,7 @@ namespace mk.dev.runner.desktop.ViewModels
         {
             if (Runner is not { } runner)
                 return;
-            var w = new Views.ProjectEditorWindow(this, key) { Owner = Application.Current.MainWindow };
+            var w = new Views.ProjectEditorWindow(this, key, single: key != null) { Owner = Application.Current.MainWindow };
             w.ShowDialog();
             if (!w.Saved)
                 return;

@@ -63,6 +63,7 @@ namespace mk.dev.runner.desktop.ViewModels
                     mine.AutoStart = e.AutoStart;
                     mine.Compact = e.Compact;
                     mine.OpenLogs = e.OpenLogs;
+                    mine.Collapsed = e.Collapsed;
                 }
 
             Settings.StartWithWindows = fresh.StartWithWindows;

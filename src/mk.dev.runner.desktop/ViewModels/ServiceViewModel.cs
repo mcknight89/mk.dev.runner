@@ -37,10 +37,30 @@ namespace mk.dev.runner.desktop.ViewModels
             OpenLog = new Command(() => new Views.LogFileWindow($"{S.Name} log", _runner.LogFileOf(S)).Show());
             OpenFolder = new Command(() => Shell.Open(_runner.Project.ServiceDir(S.Config)));
             Edit = new Command(() => _owner.EditService(S.Key));
+            Remove = new Command(() => _owner.RemoveService(this));
             Refresh();
         }
 
         public ServiceRunner S { get; }
+        public SectionViewModel? Section { get; set; }
+
+        // Mirrors the project's selected service, so a card in any section shows as selected.
+        private bool _isSelected;
+        public bool IsSelected
+        {
+            get => _isSelected;
+            set
+            {
+                if (!Set(ref _isSelected, value))
+                    return;
+                if (value)
+                    _owner.SelectedService = this;
+            }
+        }
+
+        // Shows where a dragged service will land.
+        private bool _isDropBefore;
+        public bool IsDropBefore { get => _isDropBefore; set => Set(ref _isDropBefore, value); }
         public LogSourceViewModel Log { get; }
         public string Name => S.Name;
         public string Key => S.Key;
@@ -54,6 +74,7 @@ namespace mk.dev.runner.desktop.ViewModels
         public Command OpenLog { get; }
         public Command OpenFolder { get; }
         public Command Edit { get; }
+        public Command Remove { get; }
 
         private ServiceState _state;
         public ServiceState State { get => _state; private set => Set(ref _state, value); }
@@ -146,9 +167,17 @@ namespace mk.dev.runner.desktop.ViewModels
                 MemoryText = Format.Bytes(m.WorkingSet);
                 CpuText = $"{m.CpuPercent:0.#}% CPU";
                 var up = S.StartedAt is { } at ? Format.Duration(DateTime.Now - at) : "";
-                DetailText = $"PID {S.Pid} · {m.ProcessCount} proc{(m.ProcessCount == 1 ? "" : "s")} · up {up}" +
-                             (m.Ports.Count > 0 ? " · listening " + string.Join(" ", m.Ports.Select(p => ":" + p)) : "");
-                ProcessTip = string.Join("\n", m.Processes.Select(p => $"{p.Name,-22} {p.Pid,7}   {Format.Bytes(p.WorkingSet),8}   private {Format.Bytes(p.PrivateBytes)}"));
+                if (S.Config.IsContainer)
+                {
+                    DetailText = $"container {S.Container} · up {up}" + (m.Ports.Count > 0 ? " · port " + string.Join(" ", m.Ports.Select(p => ":" + p)) : "");
+                    ProcessTip = $"Container {S.Container}\nMemory and CPU from docker stats";
+                }
+                else
+                {
+                    DetailText = $"PID {S.Pid} · {m.ProcessCount} proc{(m.ProcessCount == 1 ? "" : "s")} · up {up}" +
+                                 (m.Ports.Count > 0 ? " · listening " + string.Join(" ", m.Ports.Select(p => ":" + p)) : "");
+                    ProcessTip = string.Join("\n", m.Processes.Select(p => $"{p.Name,-22} {p.Pid,7}   {Format.Bytes(p.WorkingSet),8}   private {Format.Bytes(p.PrivateBytes)}"));
+                }
             }
             else
             {

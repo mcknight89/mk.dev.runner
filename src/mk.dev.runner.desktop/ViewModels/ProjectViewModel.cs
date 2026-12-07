@@ -53,6 +53,8 @@ namespace mk.dev.runner.desktop.ViewModels
         public bool HasError => Error != null;
 
         public ObservableCollection<ServiceViewModel> Services { get; } = [];
+
+        public ObservableCollection<SectionViewModel> Sections { get; } = [];
         public ObservableCollection<LogSourceViewModel> LogSources { get; } = [];
         public LogSourceViewModel? BuildLog { get; private set; }
 
@@ -68,7 +70,7 @@ namespace mk.dev.runner.desktop.ViewModels
                 if (value != null && Services.FirstOrDefault(s => s.Log == value) is { } owner && owner != _selectedService)
                 {
                     _selectedService = owner;
-                    Raise(nameof(SelectedService));
+                    SelectedServiceChanged();
                 }
             }
         }
@@ -79,7 +81,10 @@ namespace mk.dev.runner.desktop.ViewModels
             get => _selectedService;
             set
             {
-                if (!Set(ref _selectedService, value) || value == null)
+                if (!Set(ref _selectedService, value))
+                    return;
+                MarkSelected();
+                if (value == null)
                     return;
                 if (!LogSources.Contains(value.Log))
                 {
@@ -92,6 +97,18 @@ namespace mk.dev.runner.desktop.ViewModels
         }
 
         public Command CloseLog { get; }
+
+        private void SelectedServiceChanged()
+        {
+            Raise(nameof(SelectedService));
+            MarkSelected();
+        }
+
+        private void MarkSelected()
+        {
+            foreach (var s in Services)
+                s.IsSelected = s == _selectedService;
+        }
 
         public string LogEmptyText => LogSources.Count == 0
             ? "No logs open. Click a service to open its log."
@@ -112,7 +129,7 @@ namespace mk.dev.runner.desktop.ViewModels
             if (_selectedService?.Log == log)
             {
                 _selectedService = Services.FirstOrDefault(s => s.Log == SelectedLog);
-                Raise(nameof(SelectedService));
+                SelectedServiceChanged();
             }
             SaveOpenLogs();
         }
@@ -213,13 +230,14 @@ namespace mk.dev.runner.desktop.ViewModels
                 if (Runner.IsManaged && BuildLog != null)
                     LogSources.Add(BuildLog);
             }
+            BuildSections();
             var keepLog = SelectedLog?.Key;
             _selectedService = null;
             _selectedLog = null;
             SelectedLog = LogSources.FirstOrDefault(l => l.Key == keepLog)
                 ?? LogSources.FirstOrDefault(l => l.Key == keep)
                 ?? LogSources.FirstOrDefault();
-            Raise(nameof(SelectedService));
+            SelectedServiceChanged();
             Raise(nameof(IsManaged));
             Raise(nameof(ModeText));
         }
@@ -261,6 +279,8 @@ namespace mk.dev.runner.desktop.ViewModels
                 return;
             }
             foreach (var s in Services)
+                s.Refresh();
+            foreach (var s in Sections)
                 s.Refresh();
             if (pullLogs)
                 SelectedLog?.Pull();

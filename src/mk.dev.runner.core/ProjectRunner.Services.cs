@@ -24,7 +24,18 @@ namespace mk.dev.runner.core
             s.Logs.Add($"\x1b[2m[runner] starting {s.Name}…\x1b[0m");
 
             var port = PortOf(s);
-            var holder = PortHolder(port);
+            var dir = Project.ServiceDir(s.Config);
+            if (s.Config.IsContainer && Directory.Exists(dir) && PrepareContainer(s, dir) is { } notReady)
+            {
+                s.State = ServiceState.Crashed;
+                s.Logs.Add($"[91m[runner] {notReady}, then start {s.Name} again.[0m");
+                s.LastProblem = notReady;
+                Notice?.Invoke(new RunnerNotice(Project.Name, s.Name, s.LastProblem));
+                return;
+            }
+
+            // A compose service's port belongs to Docker once its container is up, and `up` reuses a running one.
+            var holder = s.Config.IsCompose ? null : PortHolder(port);
             if (holder != null)
             {
                 s.State = ServiceState.Crashed;
@@ -34,7 +45,6 @@ namespace mk.dev.runner.core
                 return;
             }
 
-            var dir = Project.ServiceDir(s.Config);
             if (!Directory.Exists(dir))
             {
                 s.State = ServiceState.Crashed;
@@ -44,10 +54,11 @@ namespace mk.dev.runner.core
                 return;
             }
 
+            var userEnv = UserEnv(s);
             string line;
             try
             {
-                line = CommandLine(s, port);
+                line = s.Config.IsContainer ? CommandArgs.Join(ContainerArgs(s, port, userEnv.Keys)) : CommandLine(s, port);
             }
             catch (Exception e)
             {
@@ -67,10 +78,9 @@ namespace mk.dev.runner.core
                     psi.Environment["ASPNETCORE_URLS"] = $"http://localhost:{port}";
                 psi.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
             }
-            else if (port is > 0)
+            else if (port is > 0 && !s.Config.IsContainer)
                 psi.Environment["PORT"] = port.ToString();
 
-            var userEnv = UserEnv(s);
             foreach (var (k, v) in userEnv)
                 psi.Environment[k] = v;
 

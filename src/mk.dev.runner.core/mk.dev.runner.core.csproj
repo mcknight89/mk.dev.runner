@@ -5,6 +5,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="mk.dev.runner.tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="mk.helpers" Version="1.4.0" />
   </ItemGroup>
 

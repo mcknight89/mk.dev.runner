@@ -166,6 +166,26 @@ namespace mk.dev.runner.core
             });
         }
 
+        // Starts the enabled services among these that aren't running; disabled ones stay off.
+        public void StartServices(IReadOnlyList<int> idx)
+        {
+            _q.Invoke(() =>
+            {
+                if (!SessionActive)
+                    BeginSession();
+                StartAgain(idx.Select(i => _services[i]).Where(s => !s.HasProcess && !s.IsBusy));
+            });
+        }
+
+        public void StopServices(IReadOnlyList<int> idx)
+        {
+            _q.Post(() =>
+            {
+                foreach (var i in idx)
+                    StopCore(_services[i]);
+            });
+        }
+
         public void StopService(int idx)
         {
             _q.Post(() => StopCore(_services[idx]));
@@ -359,6 +379,8 @@ namespace mk.dev.runner.core
             _building = false;
             _pendingAffected.Clear();
 
+            // Containers stop together first: one by one would take a few seconds each.
+            StopContainers(_services.Where(s => s.Proc != null));
             foreach (var s in _services)
             {
                 s.Stopped = true;
@@ -443,8 +465,16 @@ namespace mk.dev.runner.core
             }
         }
 
-        private static void KillLogged(ServiceRunner s, ServiceProcess sp, StopReason reason, bool wait)
+        private void KillLogged(ServiceRunner s, ServiceProcess sp, StopReason reason, bool wait)
         {
+            if (s.Config.IsContainer)
+            {
+                sp.KillReason ??= reason;
+                if (wait)
+                    StopContainer(s);
+                else
+                    Task.Run(() => StopContainer(s));
+            }
             var error = sp.Kill(reason, wait);
             if (error != null)
                 s.Logs.Add($"\x1b[91m[runner] couldn't stop {s.Name}: {error}\x1b[0m");

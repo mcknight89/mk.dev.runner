@@ -5,5 +5,7 @@ namespace mk.dev.runner.core.Config
         Command,
         Dotnet,
         Npm,
+        Docker,
+        Compose,
     }
 }

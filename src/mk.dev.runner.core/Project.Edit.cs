@@ -23,6 +23,7 @@ namespace mk.dev.runner.core
         public string Dir { get; set; } = ".";
         public string Type { get; set; } = "dotnet";
         public string? Color { get; set; }
+        public string? Group { get; set; }
         public int? Port { get; set; }
         public bool Enabled { get; set; } = true;
         public string Health { get; set; } = "auto";
@@ -31,6 +32,11 @@ namespace mk.dev.runner.core
         public string? Args { get; set; }
         public string? Script { get; set; }
         public string? Url { get; set; }
+        public string? Image { get; set; }
+        public int? ContainerPort { get; set; }
+        public string? DockerArgs { get; set; }
+        public string? ComposeFile { get; set; }
+        public string? ComposeService { get; set; }
     }
 
     public sealed partial class Project
@@ -64,6 +70,7 @@ namespace mk.dev.runner.core
                         Dir = s["dir"].ReadString() ?? ".",
                         Type = (s["type"].ReadString() ?? "command").ToLowerInvariant(),
                         Color = s["color"].ReadString(),
+                        Group = s["group"].ReadString(),
                         Port = s["defaultPort"].ReadInt(),
                         Enabled = s["enabled"].ReadBool() ?? true,
                         Health = (s["health"]?["type"].ReadString() ?? (s["readyPattern"].ReadString() != null ? "log" : "auto")).ToLowerInvariant(),
@@ -72,6 +79,11 @@ namespace mk.dev.runner.core
                         Args = (s["args"] as JsonArray) is { } a ? CommandArgs.Join(a.Select(x => x.ReadString()).OfType<string>()) : null,
                         Script = s["script"].ReadString(),
                         Url = s["url"].ReadString(),
+                        Image = s["image"].ReadString(),
+                        ContainerPort = s["containerPort"].ReadInt(),
+                        DockerArgs = (s["dockerArgs"] as JsonArray) is { } da ? CommandArgs.Join(da.Select(x => x.ReadString()).OfType<string>()) : null,
+                        ComposeFile = s["composeFile"].ReadString(),
+                        ComposeService = s["composeService"].ReadString(),
                     });
                 }
                 return def;
@@ -95,6 +107,10 @@ namespace mk.dev.runner.core
                     problems.Add($"{label}: no folder.");
                 if (s.Type == "command" && string.IsNullOrWhiteSpace(s.Cmd))
                     problems.Add($"{label}: no command to run.");
+                if (s.Type == "docker" && string.IsNullOrWhiteSpace(s.Image))
+                    problems.Add($"{label}: no image to run.");
+                if (s.ContainerPort is < 1 or > 65535)
+                    problems.Add($"{label}: the container port must be 1–65535.");
                 if (s.Port is < 1 or > 65535)
                     problems.Add($"{label}: the port must be 1–65535.");
             }
@@ -131,6 +147,7 @@ namespace mk.dev.runner.core
                     o["dir"] = s.Dir.Trim();
                     o["type"] = s.Type;
                     Set(o, "color", s.Color);
+                    Set(o, "group", s.Group);
                     if (s.Port is { } port)
                         o["defaultPort"] = port;
                     else
@@ -155,6 +172,20 @@ namespace mk.dev.runner.core
                     Set(o, "url", s.Url);
                     Set(o, "cmd", s.Type == "command" ? s.Cmd : null);
                     Set(o, "script", s.Type == "npm" ? s.Script : null);
+                    var docker = s.Type == "docker";
+                    var compose = s.Type == "compose";
+                    Set(o, "image", docker ? s.Image : null);
+                    if (docker && s.ContainerPort is { } cport)
+                        o["containerPort"] = cport;
+                    else
+                        o.Remove("containerPort");
+                    var dockerArgs = docker ? CommandArgs.Split(s.DockerArgs) : [];
+                    if (dockerArgs.Count > 0)
+                        o["dockerArgs"] = new JsonArray(dockerArgs.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray());
+                    else
+                        o.Remove("dockerArgs");
+                    Set(o, "composeFile", compose ? s.ComposeFile : null);
+                    Set(o, "composeService", compose ? s.ComposeService : null);
                     var args = CommandArgs.Split(s.Args);
                     if (args.Count > 0)
                         o["args"] = new JsonArray(args.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray());
@@ -167,6 +198,52 @@ namespace mk.dev.runner.core
                 }
                 raw["services"] = services;
                 Json.WriteObject(ConfigPath, raw);
+                Reload();
+            }
+        }
+
+        // Saves the sections (in order) and each service's section and position, as arranged in the main window.
+        public void SaveLayout(IReadOnlyList<string> sections, IReadOnlyList<(string Key, string Group)> services)
+        {
+            lock (_gate)
+            {
+                var raw = Json.ReadObject(ConfigPath, missingIsEmpty: false);
+                var old = (raw["services"] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
+                var ordered = new JsonArray();
+                foreach (var (key, group) in services)
+                {
+                    var node = old.FirstOrDefault(o => string.Equals(o["key"].ReadString(), key, StringComparison.OrdinalIgnoreCase));
+                    if (node == null)
+                        continue;
+                    old.Remove(node);
+                    var o = (JsonObject)node.DeepClone();
+                    Set(o, "group", group);
+                    ordered.Add(o);
+                }
+                foreach (var rest in old)
+                    ordered.Add(rest.DeepClone());
+                raw["services"] = ordered;
+                var names = sections.Select(s => s.Trim()).Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (names.Count > 0)
+                    raw["sections"] = new JsonArray(names.Select(n => (JsonNode?)JsonValue.Create(n)).ToArray());
+                else
+                    raw.Remove("sections");
+                Json.WriteObject(ConfigPath, raw);
+                Reload();
+            }
+        }
+
+        public void RemoveService(string key)
+        {
+            lock (_gate)
+            {
+                var raw = Json.ReadObject(ConfigPath, missingIsEmpty: false);
+                if (raw["services"] is JsonArray arr
+                    && arr.OfType<JsonObject>().FirstOrDefault(o => string.Equals(o["key"].ReadString(), key, StringComparison.OrdinalIgnoreCase)) is { } node)
+                {
+                    arr.Remove(node);
+                    Json.WriteObject(ConfigPath, raw);
+                }
                 Reload();
             }
         }

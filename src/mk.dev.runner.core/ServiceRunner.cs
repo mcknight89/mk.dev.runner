@@ -41,6 +41,10 @@ namespace mk.dev.runner.core
         public DateTime? StartedAt => Proc?.StartedAt;
         public bool HasProcess => Proc != null;
 
+        // The container's name for docker and compose services, once known.
+        public string? Container { get; internal set; }
+        internal string? ComposeFilePath { get; set; }
+
         internal ServiceProcess? Proc { get; set; }
         internal bool Stopped { get; set; }
         internal int Fails { get; set; }

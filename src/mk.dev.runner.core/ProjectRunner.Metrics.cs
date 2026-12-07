@@ -36,6 +36,11 @@ namespace mk.dev.runner.core
                         s.Metrics = ServiceMetrics.Empty;
                     continue;
                 }
+                if (s.Config.IsContainer)
+                {
+                    SampleContainer(s, sp);
+                    continue;
+                }
                 int[] pids;
                 if (sp.InJob)
                     pids = sp.Job.ProcessIds();

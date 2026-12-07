@@ -60,6 +60,26 @@ This starts a .NET API on port 5000 and an npm site on port 3000. Paths are rela
       "args": ["worker.js", "--verbose"],
       "health": { "type": "log", "pattern": "listening for jobs" },
       "enabled": false
+    },
+    {
+      "key": "db",
+      "name": "Postgres",
+      "type": "docker",
+      "image": "postgres:16",
+      "defaultPort": 5433,
+      "containerPort": 5432,
+      "dockerArgs": ["-v", "mydata:/var/lib/postgresql/data"],
+      "env": { "POSTGRES_PASSWORD": "dev" },
+      "group": "Data"
+    },
+    {
+      "key": "search",
+      "name": "Search",
+      "type": "compose",
+      "composeFile": "docker/compose.yaml",
+      "composeService": "elasticsearch",
+      "defaultPort": 9200,
+      "group": "Data"
     }
   ]
 }
@@ -73,7 +93,8 @@ Each entry in `"services"` is one thing to run.
 |---|---|---|
 | `key` | Short id, used in logs and in this machine's settings. Keep it stable. | the name |
 | `name` | What the card shows. | the key |
-| `type` | `dotnet`, `npm` or `command`. | `command` |
+| `type` | `dotnet`, `npm`, `command`, `docker` or `compose`. | `command` |
+| `group` | The section the card shows in. See [Sections](#sections). | none |
 | `dir` | Folder to run in, relative to the project root. | `.` |
 | `defaultPort` | The port the service listens on. See [Ports](#ports). | none |
 | `url` | What the Browser button opens. `{port}` is replaced with the port. | `http://localhost:{port}` |
@@ -84,6 +105,11 @@ Each entry in `"services"` is one thing to run.
 | `args` | Extra arguments (a list). | none |
 | `script` | npm only: the script to run. | `dev` |
 | `cmd` | command only: the program to run. | required |
+| `image` | docker only: the image to run, e.g. `postgres:16`. | required |
+| `containerPort` | docker only: the port inside the container that `defaultPort` maps to. | `defaultPort` |
+| `dockerArgs` | docker only: extra `docker run` options (a list), e.g. a volume. | none |
+| `composeFile` | compose only: the compose file, relative to `dir`. | `compose.yaml`, `compose.yml`, `docker-compose.yml` or `docker-compose.yaml` in `dir` |
+| `composeService` | compose only: the service in the compose file to run. | the key |
 
 ### What each type runs
 
@@ -94,8 +120,20 @@ Each entry in `"services"` is one thing to run.
 | `dotnet`, run mode | `dotnet run -- <args>` |
 | `dotnet`, managed mode | `dotnet run --no-build --no-restore -- --urls http://localhost:<port> <args>` |
 | `command` | `<cmd> <args>` |
+| `docker` | `docker run --rm --name devrunner-<project>-<key>-… -p <port>:<containerPort> -e <each env name> <dockerArgs> <image> <args>` |
+| `compose` | `docker compose -f <composeFile> up <composeService>` |
 
 Commands run through `cmd.exe`, so `npm`, `npx`, `.cmd` and `.bat` files work as they would in a terminal.
+
+### Docker and compose
+
+These need Docker installed and running. If it isn't, the card says so and nothing starts.
+
+- The container's output is the service's log.
+- **Stop**, **Restart**, **Stop all** and closing Dev Runner also stop the container (`docker stop`, or `docker compose stop` for that one service).
+- Memory and CPU come from `docker stats`, every few seconds.
+- docker: a container left behind by an earlier run is removed before starting again. Variables in `env` are passed in by name, so their values don't appear on the command line.
+- compose: the ports come from the compose file, so set `defaultPort` to the one it publishes to get the Browser button and health checks.
 
 ### Ports
 
@@ -103,6 +141,8 @@ If a service has a port, Dev Runner passes it to the app:
 
 - **dotnet:** `ASPNETCORE_URLS=http://localhost:<port>` (in managed mode, `--urls` instead)
 - **npm and command:** `PORT=<port>`
+- **docker:** published as `-p <port>:<containerPort>`
+- **compose:** nothing is passed; the compose file publishes the port
 
 Before starting, it checks the port is free. If something else holds it, the card says what, and the service isn't started. Dev Runner never stops a program it didn't start.
 
@@ -125,6 +165,22 @@ A service shows **Starting** until its health check passes, then **Running**. Po
 - If nothing passes within `startTimeoutSec` (90 s), the card shows **Not responding**, with what it was waiting for. The service keeps running.
 - With the automatic check, a service with no port and no usual startup line counts as running as soon as it starts.
 - The older `"readyPattern": "..."` still works; it's the same as a `log` check.
+
+## Sections
+
+Services with a `group` show together under that heading, and each section can be folded and started or stopped on its own. The top-level `"sections"` list sets the order and keeps sections that have no services yet. Services with no `group` go in **Other** at the end. With no groups at all, the cards show as one list.
+
+```json
+{
+  "sections": ["Web", "Admin", "Data"],
+  "services": [
+    { "key": "site", "type": "npm", "dir": "web", "group": "Web" },
+    { "key": "admin", "type": "npm", "dir": "admin", "group": "Admin" }
+  ]
+}
+```
+
+You don't need to edit this by hand: **+ Section**, dragging cards and each section's **⋯** menu all save here. Which sections are folded is saved per machine, not in this file.
 
 ## Globals
 
@@ -154,6 +210,7 @@ Settings for the whole project, under `"globals"`.
 | Field | What it does |
 |---|---|
 | `services` | The list above. |
+| `sections` | Section order. See [Sections](#sections). |
 | `globals` | The settings above. |
 | `env` | Variables set on every service's command. |
 | `root` | Where service folders are relative to, if not the file's own folder. |
