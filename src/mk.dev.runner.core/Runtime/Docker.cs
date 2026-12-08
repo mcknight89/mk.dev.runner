@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace mk.dev.runner.core.Runtime
@@ -10,46 +8,9 @@ namespace mk.dev.runner.core.Runtime
     {
         public static readonly string[] ComposeFileNames = ["compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"];
 
-        public sealed record Result(int Code, string Output, string Error, bool Started = true)
+        public static ShortProcess.Result Run(IEnumerable<string> args, string? dir = null, int timeoutMs = 15000)
         {
-            public bool Ok => Code == 0;
-        }
-
-        public static Result Run(IEnumerable<string> args, string? dir = null, int timeoutMs = 15000)
-        {
-            var psi = new ProcessStartInfo("docker")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8,
-            };
-            if (dir != null)
-                psi.WorkingDirectory = dir;
-            foreach (var a in args)
-                psi.ArgumentList.Add(a);
-            try
-            {
-                using var p = Process.Start(psi)!;
-                var output = p.StandardOutput.ReadToEndAsync();
-                var error = p.StandardError.ReadToEndAsync();
-                if (!p.WaitForExit(timeoutMs))
-                {
-                    try
-                    {
-                        p.Kill(entireProcessTree: true);
-                    }
-                    catch { }
-                    return new Result(-1, "", "docker didn't answer in time");
-                }
-                return new Result(p.ExitCode, output.Result.Trim(), error.Result.Trim());
-            }
-            catch (Exception e)
-            {
-                return new Result(-1, "", e.Message, Started: false);
-            }
+            return ShortProcess.Run("docker", args, dir, timeoutMs);
         }
 
         // Null when Docker is ready, otherwise what to tell the user.

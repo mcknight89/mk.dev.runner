@@ -72,7 +72,7 @@ namespace mk.dev.runner.core
         private void StopContainer(ServiceRunner s)
         {
             var c = s.Config;
-            Docker.Result r;
+            ShortProcess.Result r;
             if (c.IsDocker && s.Container != null)
                 r = Docker.Run(["stop", "-t", "5", s.Container]);
             else if (c.IsCompose && s.ComposeFilePath != null)

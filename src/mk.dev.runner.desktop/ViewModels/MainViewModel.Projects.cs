@@ -199,7 +199,7 @@ namespace mk.dev.runner.desktop.ViewModels
             Views.ChoiceWindow.Tell("Import folder", msg);
         }
 
-        private void AddLoaded(Project project)
+        private ProjectViewModel AddLoaded(Project project, bool select = true)
         {
             var entry = Settings.Find(project.ConfigPath) ?? Settings.Find(project.Name)!;
             var existing = Projects.FirstOrDefault(p => p.Entry == entry);
@@ -209,7 +209,25 @@ namespace mk.dev.runner.desktop.ViewModels
                 Projects.Add(existing);
             }
             Raise(nameof(HasNoProjects));
-            Selected = existing;
+            if (select || Selected == null)
+                Selected = existing;
+            return existing;
+        }
+
+        // Adds a project without asking anything (the command line); throws if it can't.
+        public ProjectViewModel AddProjectFile(string path, string? name)
+        {
+            var project = Settings.Add(path, name);
+            try
+            {
+                Settings.Save();
+            }
+            catch
+            {
+                Settings.Projects.Remove(Settings.Find(project.ConfigPath) ?? Settings.Find(project.Name)!);
+                throw;
+            }
+            return AddLoaded(project, select: false);
         }
 
         private void DoRemoveProject()
@@ -218,11 +236,17 @@ namespace mk.dev.runner.desktop.ViewModels
                 return;
             if (!Views.ChoiceWindow.Confirm($"Remove {p.Name} from the list?", "Its config files are left where they are.", "Remove"))
                 return;
+            RemoveProjectNow(p);
+        }
+
+        public void RemoveProjectNow(ProjectViewModel p)
+        {
             Settings.Projects.Remove(p.Entry);
             SaveSettings();
             Projects.Remove(p);
             p.Dispose();
-            Selected = Projects.FirstOrDefault();
+            if (Selected == p)
+                Selected = Projects.FirstOrDefault();
             Raise(nameof(HasNoProjects));
         }
     }

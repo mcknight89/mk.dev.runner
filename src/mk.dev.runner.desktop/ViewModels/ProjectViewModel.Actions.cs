@@ -42,6 +42,19 @@ namespace mk.dev.runner.desktop.ViewModels
                 Views.ChoiceWindow.Tell($"There's already a project called {name}", "Pick another name.");
         }
 
+        // Reloads the config straight away (the command line); throws if it can't be applied.
+        public void ReloadNow()
+        {
+            if (Runner is { } runner)
+            {
+                runner.ReloadProject();
+                return;
+            }
+            Application.Current.Dispatcher.Invoke(Reattach);
+            if (Error != null)
+                throw new InvalidOperationException(Error);
+        }
+
         private void ReloadConfig()
         {
             if (Runner == null)

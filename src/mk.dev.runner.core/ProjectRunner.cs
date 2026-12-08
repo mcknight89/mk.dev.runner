@@ -232,6 +232,12 @@ namespace mk.dev.runner.core
             _q.Post(() => ToggleCore(_services[idx]));
         }
 
+        // Waits until everything asked for so far has been done.
+        public void Flush()
+        {
+            _q.Invoke(() => { });
+        }
+
 
         public void CleanRebuild()
         {
@@ -245,7 +251,7 @@ namespace mk.dev.runner.core
                     if (!SessionActive)
                         return;
                 }
-                BuildLog.Add("\x1b[36m[build] clean rebuildâ€¦\x1b[0m");
+                BuildLog.Add("\x1b[36m[build] clean rebuild…\x1b[0m");
                 var idxs = _services.Where(s => s.Config.IsDotnet && IsEnabled(s)).Select(s => s.Index).ToHashSet();
                 QueueBuild(idxs, true);
             });
@@ -320,10 +326,10 @@ namespace mk.dev.runner.core
                     if (Project.Config.Globals.AutoRebuild)
                     {
                         StartSourceWatcher();
-                        BuildLog.Add("\x1b[36m[watch] auto-rebuild ON â€” watching *.cs/.csproj/.razor/.cshtml\x1b[0m");
+                        BuildLog.Add("\x1b[36m[watch] auto-rebuild ON — watching *.cs/.csproj/.razor/.cshtml\x1b[0m");
                     }
                     else
-                        BuildLog.Add("\x1b[90m[watch] auto-rebuild OFF â€” restart a service to rebuild it\x1b[0m");
+                        BuildLog.Add("\x1b[90m[watch] auto-rebuild OFF — restart a service to rebuild it\x1b[0m");
                 }
             }
             catch
@@ -345,7 +351,7 @@ namespace mk.dev.runner.core
                     if (s.State != ServiceState.Disabled)
                     {
                         s.State = ServiceState.Disabled;
-                        s.Logs.Add("\x1b[90m[runner] disabled â€” enable it to start.\x1b[0m");
+                        s.Logs.Add("\x1b[90m[runner] disabled — enable it to start.\x1b[0m");
                     }
                     continue;
                 }
@@ -360,7 +366,7 @@ namespace mk.dev.runner.core
             }
             if (dotnet.Count > 0)
             {
-                BuildLog.Add($"\x1b[2m[build] building {Path.GetFileName(Project.SolutionPath ?? "solution")}â€¦\x1b[0m");
+                BuildLog.Add($"\x1b[2m[build] building {Path.GetFileName(Project.SolutionPath ?? "solution")}…\x1b[0m");
                 QueueBuild(dotnet, true);
             }
         }
@@ -452,7 +458,7 @@ namespace mk.dev.runner.core
             }
         }
 
-        private static string ProcessName(int pid)
+        internal static string ProcessName(int pid)
         {
             try
             {

@@ -1,5 +1,6 @@
 using System.Windows;
 using mk.dev.runner.core;
+using mk.dev.runner.core.Remote;
 using mk.dev.runner.desktop.ViewModels;
 using Velopack;
 
@@ -20,7 +21,13 @@ namespace mk.dev.runner.desktop
         private static void Main(string[] args)
         {
             VelopackApp.Build()
-                .OnBeforeUninstallFastCallback(_ => { try { StartupRegistration.Apply(false); } catch { } })
+                .OnAfterInstallFastCallback(_ => { try { CommandLinePath.Apply(true); } catch { } })
+                .OnAfterUpdateFastCallback(_ => { try { CommandLinePath.Apply(true); } catch { } })
+                .OnBeforeUninstallFastCallback(_ =>
+                {
+                    try { StartupRegistration.Apply(false); } catch { }
+                    try { CommandLinePath.Apply(false); } catch { }
+                })
                 .OnRestarted(_ => _restartedAfterUpdate = true)
                 .Run();
             IsDev = !Updates.Updater.Installed();
@@ -58,6 +65,7 @@ namespace mk.dev.runner.desktop
         private MainViewModel? _vm;
         private MainWindow? _window;
         private Tray? _tray;
+        private RemoteServer? _remote;
         private bool _exiting;
         private bool _toldRunning;
 
@@ -124,9 +132,13 @@ namespace mk.dev.runner.desktop
             MainWindow = _window;
 
             _tray = new Tray(_vm, ShowWindow, ExitApp);
+            _remote = new RemoteServer(RemotePipe.Name(IsDev), new RemoteCommands(_vm, Dispatcher, ShowWindow).Handle);
+            _remote.Start();
 
+            // --background: started by the command line, so it stays in the tray
             var fromStartup = e.Args.Any(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase));
-            if (fromStartup && _vm.Settings.StartMinimized)
+            var background = e.Args.Any(a => a.Equals("--background", StringComparison.OrdinalIgnoreCase));
+            if (background || fromStartup && _vm.Settings.StartMinimized)
                 _vm.WindowVisible = false;
             else
                 ShowWindow();
@@ -212,6 +224,7 @@ namespace mk.dev.runner.desktop
 
         protected override void OnExit(ExitEventArgs e)
         {
+            _remote?.Dispose();
             _tray?.Dispose();
             try
             {

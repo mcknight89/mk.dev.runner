@@ -14,6 +14,10 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="mk.dev.runner.tests" />
+  </ItemGroup>
+
   <!-- App has its own Main (Velopack has to run before WPF starts) -->
   <ItemGroup>
     <ApplicationDefinition Remove="App.xaml" />
@@ -32,6 +36,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\mk.dev.runner.core\mk.dev.runner.core.csproj" />
+    <!-- ships devrunner.exe next to the app -->
+    <ProjectReference Include="..\mk.dev.runner.cli\mk.dev.runner.cli.csproj" />
   </ItemGroup>
 
   <ItemGroup>

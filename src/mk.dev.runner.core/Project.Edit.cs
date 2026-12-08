@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using mk.dev.runner.core.Config;
 using mk.helpers;
@@ -49,45 +50,78 @@ namespace mk.dev.runner.core
         {
             lock (_gate)
             {
-                var raw = Json.ReadObject(ConfigPath, missingIsEmpty: false);
-                var g = raw["globals"] as JsonObject ?? new JsonObject();
-                var def = new ProjectDefinition
-                {
-                    DotnetMode = (g["dotnetMode"].ReadString() ?? "watch").Trim().ToLowerInvariant(),
-                    Solution = g["solution"].ReadString(),
-                    AutoRetry = g["autoRetry"].ReadBool() ?? false,
-                    MaxRetries = g["maxRetries"].ReadInt() ?? 5,
-                    AutoRebuild = g["autoRebuild"].ReadBool() ?? true,
-                };
-                foreach (var s in (raw["services"] as JsonArray)?.OfType<JsonObject>() ?? [])
-                {
-                    var key = s["key"].ReadString() ?? "";
-                    def.Services.Add(new ServiceDefinition
-                    {
-                        OriginalKey = key,
-                        Key = key,
-                        Name = s["name"].ReadString() ?? key,
-                        Dir = s["dir"].ReadString() ?? ".",
-                        Type = (s["type"].ReadString() ?? "command").ToLowerInvariant(),
-                        Color = s["color"].ReadString(),
-                        Group = s["group"].ReadString(),
-                        Port = s["defaultPort"].ReadInt(),
-                        Enabled = s["enabled"].ReadBool() ?? true,
-                        Health = (s["health"]?["type"].ReadString() ?? (s["readyPattern"].ReadString() != null ? "log" : "auto")).ToLowerInvariant(),
-                        HealthValue = s["health"]?["path"].ReadString() ?? s["health"]?["pattern"].ReadString() ?? s["readyPattern"].ReadString(),
-                        Cmd = s["cmd"].ReadString(),
-                        Args = (s["args"] as JsonArray) is { } a ? CommandArgs.Join(a.Select(x => x.ReadString()).OfType<string>()) : null,
-                        Script = s["script"].ReadString(),
-                        Url = s["url"].ReadString(),
-                        Image = s["image"].ReadString(),
-                        ContainerPort = s["containerPort"].ReadInt(),
-                        DockerArgs = (s["dockerArgs"] as JsonArray) is { } da ? CommandArgs.Join(da.Select(x => x.ReadString()).OfType<string>()) : null,
-                        ComposeFile = s["composeFile"].ReadString(),
-                        ComposeService = s["composeService"].ReadString(),
-                    });
-                }
-                return def;
+                return DefinitionFrom(Json.ReadObject(ConfigPath, missingIsEmpty: false));
             }
+        }
+
+        public JsonObject ReadConfigJson()
+        {
+            lock (_gate)
+            {
+                return Json.ReadObject(ConfigPath, missingIsEmpty: false);
+            }
+        }
+
+        // Saves the whole config as given, once it reads and passes the same checks as the editor.
+        public void SaveConfigJson(JsonObject raw)
+        {
+            lock (_gate)
+            {
+                try
+                {
+                    raw.Deserialize<ProjectConfig>(Json.Options);
+                }
+                catch (JsonException e)
+                {
+                    throw new InvalidOperationException($"{(string.IsNullOrEmpty(e.Path) ? "" : e.Path.TrimStart('$', '.') + ": ")}not the right kind of value.");
+                }
+                var problems = Validate(DefinitionFrom(raw));
+                if (problems.Count > 0)
+                    throw new InvalidOperationException(string.Join("\n", problems));
+                Json.WriteObject(ConfigPath, raw);
+                Reload();
+            }
+        }
+
+        private static ProjectDefinition DefinitionFrom(JsonObject raw)
+        {
+            var g = raw["globals"] as JsonObject ?? new JsonObject();
+            var def = new ProjectDefinition
+            {
+                DotnetMode = (g["dotnetMode"].ReadString() ?? "watch").Trim().ToLowerInvariant(),
+                Solution = g["solution"].ReadString(),
+                AutoRetry = g["autoRetry"].ReadBool() ?? false,
+                MaxRetries = g["maxRetries"].ReadInt() ?? 5,
+                AutoRebuild = g["autoRebuild"].ReadBool() ?? true,
+            };
+            foreach (var s in (raw["services"] as JsonArray)?.OfType<JsonObject>() ?? [])
+            {
+                var key = s["key"].ReadString() ?? "";
+                def.Services.Add(new ServiceDefinition
+                {
+                    OriginalKey = key,
+                    Key = key,
+                    Name = s["name"].ReadString() ?? key,
+                    Dir = s["dir"].ReadString() ?? ".",
+                    Type = (s["type"].ReadString() ?? "command").ToLowerInvariant(),
+                    Color = s["color"].ReadString(),
+                    Group = s["group"].ReadString(),
+                    Port = s["defaultPort"].ReadInt(),
+                    Enabled = s["enabled"].ReadBool() ?? true,
+                    Health = (s["health"]?["type"].ReadString() ?? (s["readyPattern"].ReadString() != null ? "log" : "auto")).ToLowerInvariant(),
+                    HealthValue = s["health"]?["path"].ReadString() ?? s["health"]?["pattern"].ReadString() ?? s["readyPattern"].ReadString(),
+                    Cmd = s["cmd"].ReadString(),
+                    Args = (s["args"] as JsonArray) is { } a ? CommandArgs.Join(a.Select(x => x.ReadString()).OfType<string>()) : null,
+                    Script = s["script"].ReadString(),
+                    Url = s["url"].ReadString(),
+                    Image = s["image"].ReadString(),
+                    ContainerPort = s["containerPort"].ReadInt(),
+                    DockerArgs = (s["dockerArgs"] as JsonArray) is { } da ? CommandArgs.Join(da.Select(x => x.ReadString()).OfType<string>()) : null,
+                    ComposeFile = s["composeFile"].ReadString(),
+                    ComposeService = s["composeService"].ReadString(),
+                });
+            }
+            return def;
         }
 
         public static List<string> Validate(ProjectDefinition def)
@@ -129,7 +163,8 @@ namespace mk.dev.runner.core
                 var g = raw.GetOrCreateObject("globals");
                 g["dotnetMode"] = def.DotnetMode;
                 Set(g, "solution", def.Solution);
-                g["autoRetry"] = def.AutoRetry;
+                if (def.AutoRetry || g["autoRetry"] != null)
+                    g["autoRetry"] = def.AutoRetry;
                 if (def.AutoRetry || g["maxRetries"] != null)
                     g["maxRetries"] = def.MaxRetries;
                 if (!def.AutoRebuild || g["autoRebuild"] != null)
@@ -152,7 +187,8 @@ namespace mk.dev.runner.core
                         o["defaultPort"] = port;
                     else
                         o.Remove("defaultPort");
-                    o["enabled"] = s.Enabled;
+                    if (!s.Enabled || o["enabled"] != null)
+                        o["enabled"] = s.Enabled;
                     o.Remove("readyPattern");
                     var value = string.IsNullOrWhiteSpace(s.HealthValue) ? null : s.HealthValue.Trim();
                     if (s.Health == "auto")

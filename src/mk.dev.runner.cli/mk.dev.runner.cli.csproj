@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>devrunner</AssemblyName>
+    <RootNamespace>mk.dev.runner.cli</RootNamespace>
+    <Product>Dev Runner</Product>
+    <AssemblyTitle>Dev Runner command line</AssemblyTitle>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="mk.dev.runner.tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\mk.dev.runner.core\mk.dev.runner.core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -16,13 +16,7 @@ namespace mk.dev.runner.desktop.ViewModels
         private void BuildSections()
         {
             var collapsed = (Entry.Collapsed ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var names = new List<string>();
-            foreach (var n in Runner?.Project.Config.Sections ?? [])
-                if (n.Trim() is { Length: > 0 } t && !names.Contains(t, StringComparer.OrdinalIgnoreCase))
-                    names.Add(t);
-            foreach (var s in Services)
-                if (s.S.Config.GroupName is { Length: > 0 } g && !names.Contains(g, StringComparer.OrdinalIgnoreCase))
-                    names.Add(g);
+            var names = Runner?.Project.SectionNames() ?? [];
 
             Sections.Clear();
             foreach (var n in names)

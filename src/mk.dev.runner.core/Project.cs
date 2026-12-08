@@ -160,6 +160,19 @@ namespace mk.dev.runner.core
             return Config.Services.FirstOrDefault(s => s.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
         }
 
+        // Named sections in the order they're shown: the "sections" list first, then any other service groups.
+        public List<string> SectionNames()
+        {
+            var names = new List<string>();
+            foreach (var n in Config.Sections ?? [])
+                if (n.Trim() is { Length: > 0 } t && !names.Contains(t, StringComparer.OrdinalIgnoreCase))
+                    names.Add(t);
+            foreach (var s in Config.Services)
+                if (s.GroupName is { Length: > 0 } g && !names.Contains(g, StringComparer.OrdinalIgnoreCase))
+                    names.Add(g);
+            return names;
+        }
+
         public string ServiceDir(ServiceConfig svc)
         {
             return Path.GetFullPath(Path.Combine(RootDir, svc.Dir));
@@ -225,6 +238,20 @@ namespace mk.dev.runner.core
                     o.Remove("enabled");
                 else
                     o["enabled"] = enabled;
+                SaveLocal();
+            }
+        }
+
+        // This machine's port for a service; null goes back to the config's defaultPort.
+        public void SetLocalPort(ServiceConfig svc, int? port)
+        {
+            lock (_gate)
+            {
+                var o = _local.GetOrCreateObject("services").GetOrCreateObject(svc.Key);
+                if (port == null)
+                    o.Remove("port");
+                else
+                    o["port"] = port.Value;
                 SaveLocal();
             }
         }

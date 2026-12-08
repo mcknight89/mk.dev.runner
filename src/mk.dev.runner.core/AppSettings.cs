@@ -23,6 +23,9 @@ namespace mk.dev.runner.core
 
         public bool CheckForUpdates { get; set; } = true;
 
+        // off, read or full: what devrunner mcp may do (Remote.AiAccess)
+        public string AiAccess { get; set; } = Remote.AiAccess.Full;
+
         public static string Dir => AppPaths.SettingsDir;
         public static string FilePath => Path.Combine(Dir, "settings.json");
 

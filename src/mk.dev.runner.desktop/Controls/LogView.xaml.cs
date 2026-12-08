@@ -31,9 +31,6 @@ namespace mk.dev.runner.desktop.Controls
         public static readonly DependencyProperty WrapModeProperty = DependencyProperty.Register(
             nameof(WrapMode), typeof(TextWrapping), typeof(LogView), new PropertyMetadata(TextWrapping.NoWrap));
 
-        private static readonly Regex ErrorLine = new(@"\b(error|errors|fail|failed|failure|exception|fatal|crash|crashed|unhandled)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex NoErrors = new(@"\b0 (error|errors|failed)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
         private ListCollectionView? _view;
         private INotifyCollectionChanged? _watched;
         private List<LogLine> _matches = [];
@@ -132,10 +129,7 @@ namespace mk.dev.runner.desktop.Controls
 
         private static bool IsErrorLine(object item)
         {
-            if (item is not LogLine line)
-                return false;
-            var plain = line.Text.StripAnsi();
-            return ErrorLine.IsMatch(plain) && !NoErrors.IsMatch(plain);
+            return item is LogLine line && LogFilter.IsError(line.Text);
         }
 
         private void Filter_Changed(object sender, RoutedEventArgs e)
